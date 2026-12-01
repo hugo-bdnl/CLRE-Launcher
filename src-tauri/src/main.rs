@@ -5,6 +5,8 @@
 
 mod commands;
 mod game;
+mod install;
+mod install_commands;
 mod launch;
 mod library;
 mod platforms;
@@ -24,8 +26,13 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{Manager, RunEvent};
 
 fn main() {
+    // Relancé en administrateur pour installer ou désinstaller un jeu GOG : on fait juste ça
+    if let Some(code) = install::elevated::run_from_args() {
+        std::process::exit(code);
+    }
     let start_hidden = std::env::args().any(|a| a == "--hidden");
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .manage(state::AppState::new())
         .register_uri_scheme_protocol("steamart", |ctx, req| serve_steam_art(ctx.app_handle(), &req))
         .register_uri_scheme_protocol("clre-theme", |ctx, req| serve_theme_file(ctx.app_handle(), &req))
@@ -46,6 +53,26 @@ fn main() {
             commands::app_version,
             commands::fullscreen,
             commands::log_js_error,
+            install_commands::downloads,
+            install_commands::gog_status,
+            install_commands::gog_login,
+            install_commands::gog_login_browser,
+            install_commands::gog_login_code,
+            install_commands::gog_logout,
+            install_commands::gog_pause,
+            install_commands::gog_resume,
+            install_commands::gog_cancel,
+            install_commands::gog_pick_dir,
+            install_commands::epic_status,
+            install_commands::epic_login,
+            install_commands::epic_login_browser,
+            install_commands::epic_login_code,
+            install_commands::epic_logout,
+            install_commands::epic_pause,
+            install_commands::epic_resume,
+            install_commands::epic_cancel,
+            install_commands::epic_pick_dir,
+            install_commands::epic_install_egl,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;

@@ -14,14 +14,27 @@ pub async fn library(app: AppHandle, fresh: Option<bool>) -> Res<Value> {
     tauri::async_runtime::spawn_blocking(move || crate::library::build(&app)).await.map_err(|e| e.to_string())?
 }
 
+/// Action sur un jeu. Les échecs reviennent sous la forme { error } (la page les affiche) ;
+/// l'installation directe GOG / Epic peut aussi répondre { needLogin } ou { queued }.
 #[tauri::command]
-pub fn game_action(st: State<AppState>, key: String, kind: String, extra: Option<String>) -> Res<Value> {
-    let g = st.game(&key).ok_or("Jeu inconnu : relance une synchronisation")?;
+pub async fn game_action(app: AppHandle, key: String, kind: String, extra: Option<String>) -> Res<Value> {
     if !["play", "install", "uninstall", "store", "details"].contains(&kind.as_str()) {
         return Err("Action inconnue".into());
     }
-    launch::run(&g, &kind, extra.as_deref())?;
-    Ok(json!({ "ok": true }))
+    tauri::async_runtime::spawn_blocking(move || {
+        let st = app.state::<AppState>();
+        let Some(g) = st.game(&key) else { return json!({ "error": "Jeu inconnu : relance une synchronisation" }) };
+        let result = crate::install_commands::direct_action(&app, &g, &kind)
+            .unwrap_or_else(|| launch::run(&g, &kind, extra.as_deref()).map(|_| json!({ "ok": true })));
+        result.unwrap_or_else(|e| {
+            if kind == "play" {
+                let _ = app.emit("toast", format!("Impossible de lancer {} : {e}", g.name));
+            }
+            json!({ "error": e })
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

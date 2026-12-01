@@ -1,6 +1,7 @@
 //! État partagé du cœur : préférences, thèmes, sessions de jeu, dernière bibliothèque connue.
 
 use crate::game::Game;
+use crate::install::{epic::Epic, gog::Gog};
 use crate::prefs::{self, Prefs};
 use crate::sessions::Sessions;
 use crate::themes::Themes;
@@ -13,6 +14,8 @@ pub struct AppState {
     pub prefs: Prefs,
     pub themes: Themes,
     pub sessions: Mutex<Sessions>,
+    pub gog: Gog,
+    pub epic: Epic,
     steam_path: Mutex<Option<PathBuf>>,
     games: Mutex<HashMap<String, Game>>,
     running: Mutex<Vec<String>>,
@@ -27,6 +30,8 @@ impl AppState {
             prefs: Prefs::load(&dir),
             themes: Themes::new(&dir),
             sessions: Mutex::new(Sessions::load(&dir)),
+            gog: Gog::new(&dir),
+            epic: Epic::new(&dir),
             data_dir: dir,
             steam_path: Mutex::new(None),
             games: Mutex::new(HashMap::new()),

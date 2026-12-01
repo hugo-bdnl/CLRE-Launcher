@@ -14,7 +14,24 @@
   const action = (kind) => (key, extra) => invoke('game_action', { key: String(key), kind, extra: extra || null });
 
   // Appels pas encore portés : valeur neutre si l'interface en a besoin au démarrage, sinon erreur lisible.
-  const EMPTY = { downloads: [], inboxGet: [] };
+  const EMPTY = { inboxGet: [] };
+  // Installation GOG / Epic sans leur launcher : mêmes noms côté page, commandes gog_* / epic_* côté cœur
+  const store = {};
+  for (const p of ['gog', 'epic']) {
+    Object.assign(store, {
+      [`${p}Status`]: call(`${p}_status`),
+      [`${p}Login`]: call(`${p}_login`),
+      [`${p}LoginBrowser`]: call(`${p}_login_browser`),
+      [`${p}LoginCode`]: call(`${p}_login_code`, 'text'),
+      [`${p}Logout`]: call(`${p}_logout`),
+      [`${p}Pause`]: call(`${p}_pause`, 'key'),
+      [`${p}Resume`]: call(`${p}_resume`, 'key'),
+      [`${p}Cancel`]: call(`${p}_cancel`, 'key'),
+      [`${p}PickDir`]: call(`${p}_pick_dir`),
+    });
+  }
+  store.epicInstallEgl = call('epic_install_egl', 'key');
+  store.downloads = call('downloads');
   const notYet = (name) => () => (name in EMPTY ? Promise.resolve(EMPTY[name]) : Promise.reject(new Error(`Pas encore disponible dans cette version (${name})`)));
 
   let firstRender = true;
@@ -68,6 +85,7 @@
     presence: () => {},
     onPerfSaved: () => {},
     onPartiesChanged: () => {},
+    ...store,
   };
 
   // Teinte dominante d'une jaquette (la couleur de l'interface suit le jeu affiché).
@@ -133,6 +151,10 @@
       const view = document.getElementById('view');
       const text = (view && view.innerText.replace(/\s+/g, ' ').trim().slice(0, 90)) || '(vide)';
       report(`test: ${route.view}${route.tab ? '/' + route.tab : ''} → ${errors.length ? 'ERREURS ' + errors.join(' | ') : 'ok'} · ${text}`);
+    }
+    // Installation GOG / Epic : statuts et liste des téléchargements
+    for (const name of ['gogStatus', 'epicStatus', 'downloads']) {
+      try { report(`test: ${name} → ok · ${JSON.stringify(await window.launcher[name]())}`); } catch (e) { report(`test: ${name} → ERREUR ${e}`); }
     }
     report('test: fin');
     // Dernière étape : fermer la fenêtre, pour vérifier que la vue web est bien libérée

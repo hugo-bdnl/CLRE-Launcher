@@ -25,6 +25,8 @@ pub fn build(app: &AppHandle) -> Result<Value, String> {
     };
 
     let mut others = platforms::load_all(&p["customGames"]);
+    add_epic_legendary(app, &mut others);
+    add_gog_owned(app, &mut others);
     let cache = art::read_cache(&st.data_dir);
     art::apply(&mut others, &cache);
     add_measured_playtime(&st, &mut others);
@@ -61,6 +63,54 @@ pub fn build(app: &AppHandle) -> Result<Value, String> {
         o.extend(e.clone());
     }
     Ok(out)
+}
+
+/// Jeux Epic du compte connecté dans le launcher (Legendary) : possédés, et installés sans le
+/// Epic Games Launcher.
+fn add_epic_legendary(app: &AppHandle, games: &mut Vec<Game>) {
+    let epic = &app.state::<AppState>().epic;
+    let find = |games: &Vec<Game>, name: &str| games.iter().position(|g| g.store == "epic" && g.app_name.as_deref() == Some(name));
+    for o in epic.owned_games(app) {
+        match find(games, &o.app_name) {
+            Some(i) => games[i].third_party = o.third_party,
+            None => {
+                let item = json!({ "id": o.catalog_item_id, "namespace": o.namespace, "title": o.title, "developer": o.developer, "keyImages": o.key_images });
+                let mut g = platforms::epic::make_game(&item, None, &o.app_name);
+                g.third_party = o.third_party;
+                games.push(g);
+            }
+        }
+    }
+    for (name, inst) in epic.installed_map() {
+        let i = find(games, &name).unwrap_or_else(|| {
+            games.push(platforms::epic::make_game(&json!({ "title": inst["title"] }), None, &name));
+            games.len() - 1
+        });
+        let g = &mut games[i];
+        let dir = inst["install_path"].as_str().map(PathBuf::from);
+        g.installed = true;
+        g.via_legendary = true;
+        g.needs_update = epic.needs_update(&name);
+        g.library = dir.as_ref().and_then(|d| d.parent()).map(PathBuf::from);
+        g.install_dir = dir;
+        g.size_on_disk = inst["install_size"].as_i64().unwrap_or(g.size_on_disk);
+        if let Some(exe) = inst["executable"].as_str().and_then(|e| Path::new(e).file_name()).map(|n| n.to_string_lossy().to_lowercase()) {
+            if !g.process_names.contains(&exe) {
+                g.process_names.push(exe);
+            }
+        }
+    }
+    epic.check_updates(app);
+}
+
+/// Jeux GOG possédés mais pas installés (compte GOG connecté dans le launcher).
+fn add_gog_owned(app: &AppHandle, games: &mut Vec<Game>) {
+    let owned = app.state::<AppState>().gog.owned_games(app);
+    for o in owned {
+        if !games.iter().any(|g| g.store == "gog" && g.platform_id.as_deref() == Some(o.id.as_str())) {
+            games.push(Game::new("gog", o.id, o.title));
+        }
+    }
 }
 
 /// Temps de jeu hors Steam : sessions mesurées par le launcher, plus l'ancien relevé Epic.

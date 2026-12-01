@@ -91,7 +91,7 @@ fn image(item: &Value, kinds: &[&str]) -> String {
     kinds.iter().find_map(|k| imgs.into_iter().flatten().find(|i| i["type"] == *k).and_then(|i| i["url"].as_str())).unwrap_or("").to_string()
 }
 
-fn make_game(item: &Value, manifest: Option<&Value>, app_name: &str) -> Game {
+pub fn make_game(item: &Value, manifest: Option<&Value>, app_name: &str) -> Game {
     let title = item["title"].as_str().or_else(|| manifest.and_then(|m| m["DisplayName"].as_str())).unwrap_or(app_name);
     let mut g = Game::new("epic", app_name, clean_title(title));
     g.app_name = Some(app_name.to_string());

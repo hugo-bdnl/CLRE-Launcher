@@ -96,6 +96,12 @@ pub struct Game {
     pub also_on: Vec<&'static str>,
     #[serde(skip_serializing_if = "is_false")]
     pub cover_custom: bool,
+    /// Jeu Epic installé par le launcher (Legendary) : lancé et désinstallé sans le Epic Games Launcher
+    #[serde(skip_serializing_if = "is_false")]
+    pub via_legendary: bool,
+    /// Jeu Epic publié par Ubisoft ou EA : il s'installe par leur launcher
+    #[serde(skip_serializing_if = "is_false")]
+    pub third_party: bool,
     /// Jaquette fournie par la plateforme ou l'utilisateur, prioritaire sur le cache
     #[serde(skip)]
     pub custom_cover: Option<String>,

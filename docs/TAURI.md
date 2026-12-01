@@ -46,7 +46,8 @@ cargo test --release -- --ignored --nocapture          # lit les vraies biblioth
 ```
 
 Les préférences sont lues dans `%APPDATA%\launcher\prefs.json`, comme la version Electron :
-favoris, affichage et thème sont repris.
+favoris, affichage et thème sont repris. La connexion Epic (Legendary) est reprise aussi ; la connexion GOG
+est à refaire une fois (le jeton est maintenant chiffré directement par Windows, DPAPI).
 
 ## Retiré par rapport à la version 2
 
@@ -65,6 +66,10 @@ souhaits, promos et jeux gratuits Epic), story récap avec export vidéo, statut
 - [x] Jeux en cours hors Steam (liste des processus via l'API Windows, sans `tasklist`) et temps de jeu mesuré (sessions.json)
 - [ ] Ajouter / retirer un jeu à la main depuis l'interface (sélecteur de fichier)
 - [ ] Succès, captures, actualités, sessions, journal, stockage, téléchargements
-- [ ] Installation GOG / Epic sans leur launcher
+- [x] Installation GOG / Epic sans leur launcher : connexion (fenêtre privée ou code collé), file avec pause /
+      reprise / annulation, installateur GOG en silencieux avec une seule autorisation Windows (le launcher se
+      relance lui-même en administrateur, sans PowerShell), Epic via Legendary (téléchargé et vérifié par SHA-256),
+      désinstallation, mises à jour Epic
+- [ ] Mises à jour GOG (comparaison des builds)
 - [ ] Sauvegardes, réticule, infos en jeu, raccourcis, notifications, démarrage avec Windows
 - [ ] Matière Mica des thèmes, barre de titre intégrée, catalogue de thèmes, mises à jour
