@@ -1,0 +1,34 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "CLRE-Launcher",
+  "version": "3.0.0-alpha.1",
+  "identifier": "local.clre-launcher",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost",
+        "img-src": "'self' data: blob: http://steamart.localhost http://clre-theme.localhost https://*.steamstatic.com https://*.steamusercontent.com https://*.akamaihd.net https://*.epicgames.com https://images.gog-statics.com https://*.itch.zone https://cdn2.unrealengine.com https://store-images.s-microsoft.com",
+        "style-src": "'self' 'unsafe-inline' http://clre-theme.localhost https://fonts.googleapis.com",
+        "font-src": "'self' http://clre-theme.localhost https://fonts.gstatic.com",
+        "media-src": "'self' blob: https://*.steamstatic.com",
+        "object-src": "'none'",
+        "base-uri": "'none'"
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["icons/icon.png", "icons/icon.ico"],
+    "windows": {
+      "webviewInstallMode": { "type": "skip" }
+    }
+  }
+}

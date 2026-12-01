@@ -1,0 +1,75 @@
+/* Téléchargements : carte « En cours », file, terminés, mises à jour prévues */
+.dl-sec { margin-top: 8px; }
+.dl-heroes { display: flex; flex-direction: column; gap: 12px; }
+
+/* ---------- Carte « En cours » ---------- */
+.dl-hero { display: grid; grid-template-columns: 232px 1fr; gap: 20px; align-items: stretch; padding: 12px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 0.5px var(--line); }
+.dl-hero-art { position: relative; aspect-ratio: 460 / 215; padding: 0; border: 0; border-radius: 10px; overflow: hidden; cursor: default; }
+.dl-hero-art img { width: 100%; height: 100%; object-fit: cover; transition: transform 400ms var(--ease); }
+.dl-hero-art:hover img { transform: scale(1.03); }
+.dl-hero-body { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; padding-right: 8px; }
+.dl-title { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.dl-hero .dl-line { font-size: 13px; color: var(--text-2); }
+
+/* ---------- Étiquettes ---------- */
+.dl-meta { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.dl-chip { height: 20px; padding: 0 8px; border-radius: 6px; background: var(--fill); color: var(--text); font-size: 11px; font-weight: 600; line-height: 20px; }
+.dl-kind { font-size: 12px; color: var(--text-2); }
+
+/* ---------- Barre de progression ---------- */
+.dl-bar { position: relative; height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.dl-bar.big { height: 8px; border-radius: 4px; }
+.dl-bar > div { height: 100%; border-radius: inherit; background: var(--text-2); transition: width 900ms linear; }
+.dl-bar.ph-downloading > div { background: var(--accent); }
+.dl-bar.ph-error > div { background: var(--negative); }
+.dl-bar.ph-paused > div, .dl-bar.ph-queued > div, .dl-bar.ph-scheduled > div { background: var(--muted); }
+/* Installation : la durée est inconnue, la barre est pleine et respire */
+.dl-bar.ph-installing > div { width: 100% !important; background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, transparent), var(--accent), color-mix(in srgb, var(--accent) 45%, transparent)); background-size: 200% 100%; animation: dl-flow 1.6s linear infinite; }
+@keyframes dl-flow { from { background-position: 200% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .dl-bar.ph-installing > div { animation: none; } .dl-bar > div { transition: none; } }
+
+/* ---------- Lignes ---------- */
+.dl-list { display: flex; flex-direction: column; gap: 6px; }
+.dl-item { display: grid; grid-template-columns: 112px 1fr auto; align-items: center; gap: 16px; padding: 8px 12px 8px 8px; border-radius: 12px; background: var(--card); transition: background-color 120ms var(--ease); }
+.dl-item:hover { background: color-mix(in srgb, var(--card) 85%, var(--text) 4%); }
+.dl-thumb { width: 112px; height: 52px; padding: 0; border: 0; border-radius: 7px; overflow: hidden; cursor: default; }
+.dl-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.dl-item-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dl-item-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+.dl-name { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-item .dl-line { font-size: 12px; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-item.ph-error .dl-line { color: var(--negative); white-space: normal; }
+.dl-actions { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.dl-btn { height: 30px; padding: 0 12px; font-size: 13px; }
+.dl-btn svg { width: 14px; height: 14px; }
+.dl-btn.armed { background: color-mix(in srgb, var(--negative) 22%, transparent); color: var(--text); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--negative) 60%, transparent); }
+.dl-done .dl-item-body { gap: 2px; }
+
+/* ---------- Vide ---------- */
+.dl-empty { display: flex; align-items: center; gap: 16px; padding: 24px; border-radius: 16px; background: var(--card); box-shadow: inset 0 0 0 0.5px var(--line); }
+.dl-empty-ic { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--fill); color: var(--text-2); flex: none; }
+.dl-empty div { display: flex; flex-direction: column; gap: 4px; }
+.dl-empty b { font-size: 15px; font-weight: 600; }
+.dl-empty span { font-size: 13px; color: var(--text-2); }
+
+/* ---------- Mises à jour prévues par Steam (repliées) ---------- */
+.dl-sched { margin-top: 8px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 0.5px var(--line); }
+.dl-sched summary { display: flex; align-items: center; gap: 10px; padding: 14px 16px; list-style: none; font-size: 14px; font-weight: 600; cursor: default; }
+.dl-sched summary::-webkit-details-marker { display: none; }
+.dl-sched summary::before { content: ""; width: 7px; height: 7px; border-right: 1.5px solid var(--text-2); border-bottom: 1.5px solid var(--text-2); transform: rotate(-45deg); transition: transform 160ms var(--ease); margin-right: 2px; }
+.dl-sched[open] summary::before { transform: rotate(45deg); }
+.dl-count { height: 20px; min-width: 20px; padding: 0 6px; border-radius: 10px; background: var(--fill); color: var(--text-2); font-size: 12px; font-weight: 500; line-height: 20px; text-align: center; }
+.dl-sched-note { margin: -4px 16px 10px; font-size: 13px; color: var(--text-2); }
+.dl-sched .dl-list { padding: 0 8px 8px; }
+.dl-sched .dl-item { background: transparent; }
+.dl-sched .dl-item:hover { background: var(--fill); }
+.dl-sched > .link-btn { margin: 0 16px 14px; }
+.dl-list.compact .dl-thumb { width: 80px; height: 37px; }
+.dl-list.compact .dl-item { grid-template-columns: 80px 1fr auto; }
+.dl-list.compact .dl-bar, .dl-list.compact .dl-meta { display: none; }
+
+@media (max-width: 1100px) {
+  .dl-hero { grid-template-columns: 1fr; }
+  .dl-hero-art { max-height: 180px; aspect-ratio: auto; height: 160px; }
+}

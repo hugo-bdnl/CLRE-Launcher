@@ -1,6 +1,8 @@
 # Dépendances et builds
 node_modules/
 dist/
+src-tauri/target/
+src-tauri/gen/
 
 # Stub local qui pointe vers node_modules/electron
 /electron.exe
