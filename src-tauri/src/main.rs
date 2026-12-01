@@ -4,6 +4,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod game;
+mod launch;
+mod library;
+mod platforms;
+mod processes;
+mod sessions;
 mod prefs;
 mod running;
 mod state;

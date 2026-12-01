@@ -2,7 +2,8 @@
 //! collections et favoris (cloudstorage), métadonnées (appinfo.vdf) et visuels.
 
 use super::appinfo::{self, Kv};
-use super::art::{self, Art};
+use super::art;
+use crate::game::Game;
 use super::vdf::{self, Vdf};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
@@ -32,34 +33,6 @@ pub struct User {
     pub most_recent: bool,
     #[serde(skip)]
     pub timestamp: i64,
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Game {
-    pub key: String,
-    pub store: &'static str,
-    pub appid: u32,
-    pub name: String,
-    pub installed: bool,
-    pub needs_update: bool,
-    pub playtime: i64,
-    pub playtime2wks: i64,
-    pub last_played: i64,
-    pub size_on_disk: i64,
-    pub install_dir: Option<PathBuf>,
-    pub library: Option<PathBuf>,
-    pub developer: String,
-    pub publisher: String,
-    pub release_date: i64,
-    pub review_pct: i64,
-    pub controller: String,
-    pub moods: Vec<&'static str>,
-    pub tags: Vec<i64>,
-    pub is_demo: bool,
-    pub favorite: bool,
-    pub hidden: bool,
-    pub art: Option<Art>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -100,9 +73,10 @@ pub fn load(steam_path: &Path, forced_id: Option<&str>) -> Result<SteamLibrary, 
     let mut list: Vec<Game> = games
         .into_values()
         .filter_map(|mut g| {
-            let common = info.get(&g.appid);
+            let common = g.appid.and_then(|id| info.get(&id));
             let kind = common.and_then(|c| c.str(&["type"])).unwrap_or_default().to_lowercase();
-            if EXCLUDED_IDS.contains(&g.appid) || !matches!(kind.as_str(), "" | "game" | "demo" | "mod") {
+            let appid = g.appid.unwrap_or(0);
+            if EXCLUDED_IDS.contains(&appid) || !matches!(kind.as_str(), "" | "game" | "demo" | "mod") {
                 return None;
             }
             if common.is_none() && !g.installed {
@@ -117,17 +91,17 @@ pub fn load(steam_path: &Path, forced_id: Option<&str>) -> Result<SteamLibrary, 
             if let Some(c) = common {
                 fill_metadata(&mut g, c, &kind);
             }
-            g.favorite = favorites.contains(&g.appid);
-            g.hidden = hidden.contains(&g.appid);
-            g.art = Some(art::art_for(steam_path, g.appid));
-            g.key = g.appid.to_string();
+            g.favorite = favorites.contains(&appid);
+            g.hidden = hidden.contains(&appid);
+            g.art = art::art_for(steam_path, appid);
+            g.key = appid.to_string();
             g.store = "steam";
             Some(g)
         })
         .collect();
     list.sort_by_cached_key(|g| g.name.to_lowercase());
 
-    let known: HashSet<u32> = list.iter().map(|g| g.appid).collect();
+    let known: HashSet<u32> = list.iter().filter_map(|g| g.appid).collect();
     let collections = collections
         .into_iter()
         .map(|(c, apps)| Collection { apps: apps.iter().filter(|a| known.contains(a)).map(u32::to_string).collect(), ..c })
@@ -137,7 +111,7 @@ pub fn load(steam_path: &Path, forced_id: Option<&str>) -> Result<SteamLibrary, 
 }
 
 fn ensure(games: &mut BTreeMap<u32, Game>, appid: u32) -> &mut Game {
-    games.entry(appid).or_insert_with(|| Game { appid, ..Game::default() })
+    games.entry(appid).or_insert_with(|| Game { appid: Some(appid), ..Game::default() })
 }
 
 fn find_users(steam_path: &Path) -> Vec<User> {
@@ -281,7 +255,7 @@ mod tests {
         let t = std::time::Instant::now();
         let lib = super::load(&path, None).expect("bibliothèque lue");
         let installed = lib.games.iter().filter(|g| g.installed).count();
-        let local_art = lib.games.iter().filter(|g| g.art.as_ref().is_some_and(|a| a.cover.starts_with(crate::steam::art::LOCAL_PREFIX))).count();
+        let local_art = lib.games.iter().filter(|g| g.art.cover.starts_with(crate::steam::art::LOCAL_PREFIX)).count();
         let with_meta = lib.games.iter().filter(|g| !g.developer.is_empty()).count();
         println!("{} jeux ({installed} installés, {with_meta} avec métadonnées, {local_art} jaquettes locales), {} collections, en {:?}", lib.games.len(), lib.collections.len(), t.elapsed());
         assert!(!lib.games.is_empty());

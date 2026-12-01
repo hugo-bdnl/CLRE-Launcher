@@ -1,77 +1,26 @@
 //! Commandes appelées par l'interface (window.launcher.* dans ui/bridge.js).
 //! Tout ce qui vient de la page est validé ici : clés, adresses, réglages.
 
-use crate::state::{self, AppState, GameRef};
-use crate::{prefs, steam, window};
+use crate::state::{self, AppState};
+use crate::{launch, prefs, window};
 use serde_json::{json, Value};
-use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
-
-const PLATFORMS: [&str; 11] = ["steam", "epic", "gog", "ubisoft", "ea", "xbox", "battlenet", "riot", "amazon", "itch", "custom"];
 
 type Res<T> = Result<T, String>;
 
 #[tauri::command]
 pub async fn library(app: AppHandle, fresh: Option<bool>) -> Res<Value> {
     let _ = fresh; // pas de cache réseau à vider tant que la Web API n'est pas portée
-    tauri::async_runtime::spawn_blocking(move || build_library(&app)).await.map_err(|e| e.to_string())?
-}
-
-fn build_library(app: &AppHandle) -> Res<Value> {
-    let st = app.state::<AppState>();
-    let p = st.prefs.read();
-    let steam_path = st.steam_path().ok_or("Steam introuvable sur ce PC.")?;
-    let lib = steam::library::load(&steam_path, p["steamId"].as_str())?;
-    st.set_games(lib.games.iter().map(|g| (g.key.clone(), GameRef { store: g.store, appid: g.appid, install_dir: g.install_dir.clone() })).collect());
-
-    let mut out = serde_json::to_value(&lib).map_err(|e| e.to_string())?;
-    // Jaquettes choisies à la main
-    if let (Some(games), Some(covers)) = (out["games"].as_array_mut(), p["coverOverrides"].as_object()) {
-        for g in games.iter_mut() {
-            if let Some(c) = g["key"].as_str().and_then(|k| covers.get(k)).cloned() {
-                g["art"]["cover"] = c;
-                g["coverCustom"] = json!(true);
-            }
-        }
-    }
-    let steam_count = lib.games.len();
-    let platforms: Vec<Value> = PLATFORMS.iter().map(|s| json!({ "id": s, "count": if *s == "steam" { steam_count } else { 0 } })).collect();
-    let extra = json!({
-        "platforms": platforms,
-        "running": st.running(),
-        "runningAppId": steam::running_app_id(),
-        "syncedAt": SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
-        "steamError": Value::Null,
-        "apiError": Value::Null,
-        "hasApiKey": p["apiKey"].as_str().is_some_and(|k| !k.is_empty()),
-        "canAutostart": false,
-    });
-    if let (Some(o), Some(e)) = (out.as_object_mut(), extra.as_object()) {
-        o.extend(e.clone());
-    }
-    Ok(out)
+    tauri::async_runtime::spawn_blocking(move || crate::library::build(&app)).await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
 pub fn game_action(st: State<AppState>, key: String, kind: String, extra: Option<String>) -> Res<Value> {
     let g = st.game(&key).ok_or("Jeu inconnu : relance une synchronisation")?;
-    if g.store != "steam" {
-        return Err("Plateforme pas encore prise en charge".into());
+    if !["play", "install", "uninstall", "store", "details"].contains(&kind.as_str()) {
+        return Err("Action inconnue".into());
     }
-    let id = g.appid;
-    let uri = match kind.as_str() {
-        // Avec des arguments, Steam les transmet via steam://run/<id>//<args>/
-        "play" => match extra.filter(|a| !a.trim().is_empty()) {
-            Some(args) => format!("steam://run/{id}//{}/", percent_encoding::utf8_percent_encode(&args, percent_encoding::NON_ALPHANUMERIC)),
-            None => format!("steam://rungameid/{id}"),
-        },
-        "install" => format!("steam://install/{id}"),
-        "uninstall" => format!("steam://uninstall/{id}"),
-        "store" => format!("steam://store/{id}"),
-        "details" => format!("steam://nav/games/details/{id}"),
-        _ => return Err("Action inconnue".into()),
-    };
-    open::that_detached(&uri).map_err(|e| format!("Steam ne répond pas : {e}"))?;
+    launch::run(&g, &kind, extra.as_deref())?;
     Ok(json!({ "ok": true }))
 }
 

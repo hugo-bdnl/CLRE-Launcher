@@ -12,16 +12,18 @@ l'interface et les thèmes CSS.
 | `src/` | Ancienne version Electron, gardée comme référence le temps du portage |
 
 La différence clé : **fermer la fenêtre détruit la vue web**. Dans la barre des tâches, il ne reste
-que le cœur Rust, qui surveille le jeu Steam en cours en lisant le registre (aucun programme externe lancé).
+que le cœur Rust, qui surveille les jeux en cours (registre pour Steam, liste des processus via l'API
+Windows pour les autres), sans lancer aucun programme externe.
 
-## Mesures (même PC, même bibliothèque de 44 jeux)
+## Mesures (même PC, bibliothèque de 54 jeux : Steam, Epic, Riot)
 
 | | Electron 2.0 | Tauri (prototype) |
 |---|---|---|
-| Exécutable | 114 Mo | 4,7 Mo |
-| Fenêtre ouverte | ~645 Mo, 6 processus | ~395 Mo, 7 processus (dont 6 WebView2) |
-| Dans la barre des tâches | ~645 Mo (fenêtre seulement cachée) | **12 Mo, 1 processus** |
+| Exécutable | 114 Mo | 5,9 Mo |
+| Fenêtre ouverte | ~645 Mo, 6 processus | ~400 Mo, 7 processus (dont 6 WebView2) |
+| Dans la barre des tâches | ~645 Mo (fenêtre seulement cachée) | **13 Mo, 1 processus** |
 | Lecture de la bibliothèque Steam | — | 22 ms |
+| Lecture des autres plateformes | — | 70 ms (sans PowerShell) |
 
 Mémoire « working set » relevée avec `tasklist`, version optimisée (`--release`).
 
@@ -39,7 +41,7 @@ Tests :
 ```powershell
 cd src-tauri
 cargo test                                            # tests unitaires
-cargo test --release -- --ignored --nocapture          # lit la vraie bibliothèque Steam du PC
+cargo test --release -- --ignored --nocapture          # lit les vraies bibliothèques du PC (Steam et autres)
 .\target\debug\clre-launcher.exe --self-test           # parcourt toutes les vues, puis ferme la fenêtre
 ```
 
@@ -58,8 +60,10 @@ souhaits, promos et jeux gratuits Epic), story récap avec export vidéo, statut
 - [x] Thèmes intégrés et de la communauté (choix, jeux de couleurs, options)
 - [x] Préférences, affichage, teinte du jeu affiché
 - [ ] Clé Steam Web API (jeux possédés jamais lancés)
-- [ ] Epic, GOG, Ubisoft, EA, Xbox, Battle.net, Riot, Amazon, itch.io, jeux ajoutés à la main
-- [ ] Jeux en cours hors Steam (liste des processus via l'API Windows, sans `tasklist`)
+- [x] Epic, GOG, Ubisoft, EA, Xbox, Battle.net, Riot, Amazon, itch.io, jeux ajoutés à la main (lecture)
+- [x] Lancement par plateforme, doublons Steam / éditeur masqués, visuels (cache + recherche en ligne)
+- [x] Jeux en cours hors Steam (liste des processus via l'API Windows, sans `tasklist`) et temps de jeu mesuré (sessions.json)
+- [ ] Ajouter / retirer un jeu à la main depuis l'interface (sélecteur de fichier)
 - [ ] Succès, captures, actualités, sessions, journal, stockage, téléchargements
 - [ ] Installation GOG / Epic sans leur launcher
 - [ ] Sauvegardes, réticule, infos en jeu, raccourcis, notifications, démarrage avec Windows

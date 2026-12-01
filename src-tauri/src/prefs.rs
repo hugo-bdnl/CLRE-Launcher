@@ -48,7 +48,7 @@ impl Prefs {
 }
 
 /// Écrit dans un .tmp puis le renomme : un arrêt brutal laisse l'ancien fichier intact (gardé en .bak).
-fn write_atomic(file: &Path, value: &Value) -> Result<(), String> {
+pub fn write_atomic(file: &Path, value: &Value) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| format!("dossier de données : {e}"))?;
     }

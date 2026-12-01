@@ -2,21 +2,13 @@
 //! Les fichiers locaux sont servis par le protocole `steamart`, limité au cache d'images de Steam.
 
 use percent_encoding::{percent_decode_str, utf8_percent_encode, NON_ALPHANUMERIC};
-use serde::Serialize;
 use std::collections::HashMap;
+use crate::game::Art;
 use std::path::{Path, PathBuf};
 
 pub const LOCAL_PREFIX: &str = "http://steamart.localhost/local/";
 const CDN: &str = "https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps";
 const IMAGE_EXT: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Art {
-    pub cover: String,
-    pub hero: String,
-    pub logo: String,
-    pub header: String,
-}
 
 /// (clé, nom sur le CDN, noms possibles dans le cache local)
 const KINDS: [(&str, &str, &[&str]); 4] = [

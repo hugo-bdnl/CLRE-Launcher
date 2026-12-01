@@ -1,25 +1,23 @@
-//! État partagé du cœur : préférences, thèmes, dernière bibliothèque connue.
+//! État partagé du cœur : préférences, thèmes, sessions de jeu, dernière bibliothèque connue.
 
+use crate::game::Game;
 use crate::prefs::{self, Prefs};
+use crate::sessions::Sessions;
 use crate::themes::Themes;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-/// Ce que le cœur garde d'un jeu entre deux synchros (pour les actions sur une clé).
-#[derive(Debug, Clone)]
-pub struct GameRef {
-    pub store: &'static str,
-    pub appid: u32,
-    pub install_dir: Option<PathBuf>,
-}
-
 pub struct AppState {
+    pub data_dir: PathBuf,
     pub prefs: Prefs,
     pub themes: Themes,
+    pub sessions: Mutex<Sessions>,
     steam_path: Mutex<Option<PathBuf>>,
-    games: Mutex<HashMap<String, GameRef>>,
+    games: Mutex<HashMap<String, Game>>,
     running: Mutex<Vec<String>>,
+    /// Une recherche de visuels en ligne à la fois
+    pub art_busy: Mutex<bool>,
 }
 
 impl AppState {
@@ -28,9 +26,12 @@ impl AppState {
         Self {
             prefs: Prefs::load(&dir),
             themes: Themes::new(&dir),
+            sessions: Mutex::new(Sessions::load(&dir)),
+            data_dir: dir,
             steam_path: Mutex::new(None),
             games: Mutex::new(HashMap::new()),
             running: Mutex::new(Vec::new()),
+            art_busy: Mutex::new(false),
         }
     }
 
@@ -43,28 +44,37 @@ impl AppState {
         cached.clone()
     }
 
-    pub fn set_games(&self, games: HashMap<String, GameRef>) {
+    pub fn set_games(&self, games: &[Game]) {
         if let Ok(mut g) = self.games.lock() {
-            *g = games;
+            *g = games.iter().map(|x| (x.key.clone(), x.clone())).collect();
         }
     }
 
-    pub fn game(&self, key: &str) -> Option<GameRef> {
+    pub fn game(&self, key: &str) -> Option<Game> {
         self.games.lock().ok()?.get(key).cloned()
+    }
+
+    /// Jeux hors Steam installés dont on connaît les exécutables : (clé, nom, exécutables).
+    pub fn watched(&self) -> Vec<(String, String, Vec<String>)> {
+        let Ok(games) = self.games.lock() else { return Vec::new() };
+        games.values().filter(|g| g.store != "steam" && g.installed && !g.process_names.is_empty()).map(|g| (g.key.clone(), g.name.clone(), g.process_names.clone())).collect()
+    }
+
+    pub fn name_of(&self, key: &str) -> String {
+        self.games.lock().ok().and_then(|g| g.get(key).map(|x| x.name.clone())).unwrap_or_else(|| key.to_string())
     }
 
     pub fn running(&self) -> Vec<String> {
         self.running.lock().map(|r| r.clone()).unwrap_or_default()
     }
 
-    /// Remplace la liste des jeux en cours ; renvoie vrai si elle a changé.
-    pub fn set_running(&self, now: Vec<String>) -> bool {
-        let Ok(mut r) = self.running.lock() else { return false };
+    /// Remplace la liste des jeux en cours ; renvoie l'ancienne si elle a changé.
+    pub fn set_running(&self, now: Vec<String>) -> Option<Vec<String>> {
+        let mut r = self.running.lock().ok()?;
         if *r == now {
-            return false;
+            return None;
         }
-        *r = now;
-        true
+        Some(std::mem::replace(&mut *r, now))
     }
 }
 
