@@ -30,7 +30,12 @@ fn tick(app: &tauri::AppHandle) {
     let watched = st.watched();
     if !watched.is_empty() {
         let procs = crate::processes::running_names();
-        now.extend(watched.into_iter().filter(|(_, _, names)| names.iter().any(|n| procs.contains(n))).map(|(key, _, _)| key));
+        now.extend(
+            watched
+                .into_iter()
+                .filter(|(_, _, names)| names.iter().any(|n| procs.contains(n)))
+                .map(|(key, _, _)| key),
+        );
     }
     now.sort();
 

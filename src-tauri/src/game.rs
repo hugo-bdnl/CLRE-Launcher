@@ -16,7 +16,12 @@ pub struct Art {
 impl Art {
     /// Complète les visuels vides avec ceux de `other` (les visuels déjà présents restent).
     pub fn fill_from(&mut self, other: &Art) {
-        for (mine, theirs) in [(&mut self.cover, &other.cover), (&mut self.hero, &other.hero), (&mut self.logo, &other.logo), (&mut self.header, &other.header)] {
+        for (mine, theirs) in [
+            (&mut self.cover, &other.cover),
+            (&mut self.hero, &other.hero),
+            (&mut self.logo, &other.logo),
+            (&mut self.header, &other.header),
+        ] {
             if mine.is_empty() && !theirs.is_empty() {
                 theirs.clone_into(mine);
             }
@@ -111,7 +116,13 @@ impl Game {
     /// Jeu d'une autre plateforme que Steam : clé « <plateforme>:<id> ».
     pub fn new(store: &'static str, id: impl Into<String>, name: impl Into<String>) -> Self {
         let id = id.into();
-        Self { key: format!("{store}:{id}"), store, platform_id: Some(id), name: name.into(), ..Self::default() }
+        Self {
+            key: format!("{store}:{id}"),
+            store,
+            platform_id: Some(id),
+            name: name.into(),
+            ..Self::default()
+        }
     }
 
     pub fn with_dir(mut self, dir: Option<PathBuf>) -> Self {
@@ -143,7 +154,8 @@ pub fn norm_name(name: &str) -> String {
                 'ç' | 'Ç' => 'c',
                 c => c,
             };
-            base.is_ascii_alphanumeric().then(|| base.to_ascii_lowercase())
+            base.is_ascii_alphanumeric()
+                .then(|| base.to_ascii_lowercase())
         })
         .collect()
 }
@@ -154,14 +166,24 @@ mod tests {
 
     #[test]
     fn simplifie_les_noms() {
-        assert_eq!(norm_name("Assassin's Creed® Valhalla"), "assassinscreedvalhalla");
+        assert_eq!(
+            norm_name("Assassin's Creed® Valhalla"),
+            "assassinscreedvalhalla"
+        );
         assert_eq!(norm_name("Édition Déluxe"), "editiondeluxe");
     }
 
     #[test]
     fn complete_les_visuels_vides() {
-        let mut a = Art { cover: "a".into(), ..Art::default() };
-        a.fill_from(&Art { cover: "b".into(), hero: "h".into(), ..Art::default() });
+        let mut a = Art {
+            cover: "a".into(),
+            ..Art::default()
+        };
+        a.fill_from(&Art {
+            cover: "b".into(),
+            hero: "h".into(),
+            ..Art::default()
+        });
         assert_eq!((a.cover.as_str(), a.hero.as_str()), ("a", "h"));
     }
 }

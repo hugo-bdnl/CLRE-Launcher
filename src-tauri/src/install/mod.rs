@@ -37,17 +37,30 @@ pub struct DownloadView {
 
 /// Dossier d'installation choisi dans les réglages (`gogDir` / `epicDir`), sinon C:\GOG Games, C:\Epic Games.
 pub fn install_dir(prefs: &Value, key: &str, default_name: &str) -> PathBuf {
-    prefs["settings"][key].as_str().filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
-        let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
-        PathBuf::from(format!(r"{drive}\{default_name}"))
-    })
+    prefs["settings"][key]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| {
+            let drive = std::env::var("SystemDrive").unwrap_or_else(|_| "C:".into());
+            PathBuf::from(format!(r"{drive}\{default_name}"))
+        })
 }
 
 /// Nom de dossier sans caractère interdit par Windows.
 pub fn safe_name(s: &str) -> String {
-    let cleaned: String = s.chars().filter(|c| !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') && !c.is_control()).collect();
+    let cleaned: String = s
+        .chars()
+        .filter(|c| {
+            !matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*') && !c.is_control()
+        })
+        .collect();
     let trimmed = cleaned.trim().trim_end_matches(['.', ' ']).to_string();
-    if trimmed.is_empty() { "Jeu".into() } else { trimmed }
+    if trimmed.is_empty() {
+        "Jeu".into()
+    } else {
+        trimmed
+    }
 }
 
 pub fn all_downloads(app: &AppHandle) -> Vec<DownloadView> {
@@ -73,7 +86,10 @@ pub fn emit(app: &AppHandle, force: bool) {
 /// Fin d'une installation : message et bibliothèque rafraîchie.
 pub fn done(app: &AppHandle, name: &str) {
     emit(app, true);
-    let _ = app.emit("toast", format!("{name} est installé, tu peux lancer le jeu"));
+    let _ = app.emit(
+        "toast",
+        format!("{name} est installé, tu peux lancer le jeu"),
+    );
     let _ = app.emit("library-changed", ());
 }
 
@@ -91,9 +107,22 @@ pub fn agent(timeout_secs: u64) -> ureq::Agent {
 /// Espace libre sur le disque qui contient `dir` (None si inconnu).
 pub fn free_space(dir: &std::path::Path) -> Option<u64> {
     use std::os::windows::ffi::OsStrExt;
-    let root: Vec<u16> = dir.ancestors().last()?.as_os_str().encode_wide().chain(std::iter::once(0)).collect();
+    let root: Vec<u16> = dir
+        .ancestors()
+        .last()?
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
     let mut free = 0u64;
     // SAFETY : chemin UTF-16 terminé par 0 ; les autres sorties sont facultatives (nulles).
-    let ok = unsafe { windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(root.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+    let ok = unsafe {
+        windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+            root.as_ptr(),
+            &mut free,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
     (ok != 0).then_some(free)
 }

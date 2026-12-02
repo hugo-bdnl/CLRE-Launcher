@@ -11,21 +11,31 @@ type Res<T> = Result<T, String>;
 #[tauri::command]
 pub async fn library(app: AppHandle, fresh: Option<bool>) -> Res<Value> {
     let _ = fresh; // pas de cache réseau à vider tant que la Web API n'est pas portée
-    tauri::async_runtime::spawn_blocking(move || crate::library::build(&app)).await.map_err(|e| e.to_string())?
+    tauri::async_runtime::spawn_blocking(move || crate::library::build(&app))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 /// Action sur un jeu. Les échecs reviennent sous la forme { error } (la page les affiche) ;
 /// l'installation directe GOG / Epic peut aussi répondre { needLogin } ou { queued }.
 #[tauri::command]
-pub async fn game_action(app: AppHandle, key: String, kind: String, extra: Option<String>) -> Res<Value> {
+pub async fn game_action(
+    app: AppHandle,
+    key: String,
+    kind: String,
+    extra: Option<String>,
+) -> Res<Value> {
     if !["play", "install", "uninstall", "store", "details"].contains(&kind.as_str()) {
         return Err("Action inconnue".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
         let st = app.state::<AppState>();
-        let Some(g) = st.game(&key) else { return json!({ "error": "Jeu inconnu : relance une synchronisation" }) };
-        let result = crate::install_commands::direct_action(&app, &g, &kind)
-            .unwrap_or_else(|| launch::run(&g, &kind, extra.as_deref()).map(|_| json!({ "ok": true })));
+        let Some(g) = st.game(&key) else {
+            return json!({ "error": "Jeu inconnu : relance une synchronisation" });
+        };
+        let result = crate::install_commands::direct_action(&app, &g, &kind).unwrap_or_else(|| {
+            launch::run(&g, &kind, extra.as_deref()).map(|_| json!({ "ok": true }))
+        });
         result.unwrap_or_else(|e| {
             if kind == "play" {
                 let _ = app.emit("toast", format!("Impossible de lancer {} : {e}", g.name));
@@ -45,13 +55,19 @@ pub fn open_store_home() -> Res<()> {
 /// On n'ouvre que https et steam : jamais file:, ms-* ou un protocole qui lancerait un programme.
 #[tauri::command]
 pub fn open_url(url: String) -> bool {
-    let ok = (url.starts_with("https://") && !url[8..].split('/').next().unwrap_or("").contains('@')) || url.starts_with("steam://");
+    let ok = (url.starts_with("https://")
+        && !url[8..].split('/').next().unwrap_or("").contains('@'))
+        || url.starts_with("steam://");
     ok && !url.contains(char::is_whitespace) && open::that_detached(&url).is_ok()
 }
 
 #[tauri::command]
 pub fn open_folder(st: State<AppState>, key: String) {
-    if let Some(dir) = st.game(&key).and_then(|g| g.install_dir).filter(|d| d.is_dir()) {
+    if let Some(dir) = st
+        .game(&key)
+        .and_then(|g| g.install_dir)
+        .filter(|d| d.is_dir())
+    {
         let _ = open::that_detached(dir);
     }
 }
@@ -60,7 +76,11 @@ pub fn open_folder(st: State<AppState>, key: String) {
 pub fn prefs_get(st: State<AppState>) -> Value {
     let p = st.prefs.read();
     let key = p["apiKey"].as_str().unwrap_or("");
-    let masked = if key.is_empty() { String::new() } else { format!("••••{}", &key[key.len().saturating_sub(4)..]) };
+    let masked = if key.is_empty() {
+        String::new()
+    } else {
+        format!("••••{}", &key[key.len().saturating_sub(4)..])
+    };
     json!({ "steamId": p["steamId"], "apiKey": masked, "hasApiKey": !key.is_empty(), "system": prefs::system(&p), "settings": p.get("settings").cloned().unwrap_or(json!({})), "canAutostart": false })
 }
 
@@ -103,7 +123,12 @@ pub fn prefs_set(st: State<AppState>, patch: Value) -> Res<bool> {
 
 #[tauri::command]
 pub fn local_get(st: State<AppState>) -> Value {
-    st.prefs.read().get("local").cloned().filter(Value::is_object).unwrap_or(json!({}))
+    st.prefs
+        .read()
+        .get("local")
+        .cloned()
+        .filter(Value::is_object)
+        .unwrap_or(json!({}))
 }
 
 #[tauri::command]
@@ -126,13 +151,19 @@ pub fn themes_list(app: AppHandle, st: State<AppState>) -> Value {
 #[tauri::command]
 pub fn themes_set(app: AppHandle, st: State<AppState>, choice: Value) -> Res<Value> {
     let assets = |p: &str| state::asset(&app, p);
-    let appearance = st.themes.choice(&choice, &st.prefs.get("appearance"), &assets)?;
+    let appearance = st
+        .themes
+        .choice(&choice, &st.prefs.get("appearance"), &assets)?;
     save_appearance(&app, &st, appearance)
 }
 
 #[tauri::command]
 pub fn themes_reset(app: AppHandle, st: State<AppState>) -> Res<Value> {
-    save_appearance(&app, &st, json!({ "theme": "graphite", "scheme": "", "options": {} }))
+    save_appearance(
+        &app,
+        &st,
+        json!({ "theme": "graphite", "scheme": "", "options": {} }),
+    )
 }
 
 fn save_appearance(app: &AppHandle, st: &AppState, appearance: Value) -> Res<Value> {
@@ -157,7 +188,9 @@ pub fn app_version(app: AppHandle) -> String {
 
 #[tauri::command]
 pub fn fullscreen(app: AppHandle, on: Option<bool>) -> bool {
-    let Some(w) = app.get_webview_window(window::MAIN) else { return false };
+    let Some(w) = app.get_webview_window(window::MAIN) else {
+        return false;
+    };
     let next = on.unwrap_or_else(|| !w.is_fullscreen().unwrap_or(false));
     let _ = w.set_fullscreen(next);
     next

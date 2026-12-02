@@ -10,10 +10,10 @@ mod install_commands;
 mod launch;
 mod library;
 mod platforms;
-mod processes;
-mod sessions;
 mod prefs;
+mod processes;
 mod running;
+mod sessions;
 mod state;
 mod steam;
 mod themes;
@@ -34,8 +34,12 @@ fn main() {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(state::AppState::new())
-        .register_uri_scheme_protocol("steamart", |ctx, req| serve_steam_art(ctx.app_handle(), &req))
-        .register_uri_scheme_protocol("clre-theme", |ctx, req| serve_theme_file(ctx.app_handle(), &req))
+        .register_uri_scheme_protocol("steamart", |ctx, req| {
+            serve_steam_art(ctx.app_handle(), &req)
+        })
+        .register_uri_scheme_protocol("clre-theme", |ctx, req| {
+            serve_theme_file(ctx.app_handle(), &req)
+        })
         .invoke_handler(tauri::generate_handler![
             commands::library,
             commands::game_action,
@@ -87,7 +91,10 @@ fn main() {
 
     app.run(|_app, event| {
         // Dernière fenêtre fermée : on reste dans la barre des tâches (seul « Quitter » arrête l'appli)
-        if let RunEvent::ExitRequested { code: None, api, .. } = event {
+        if let RunEvent::ExitRequested {
+            code: None, api, ..
+        } = event
+        {
             api.prevent_exit();
         }
     });
@@ -109,7 +116,12 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .on_tray_icon_event(|tray, e| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = e
+            {
                 window::show_main(tray.app_handle());
             }
         })
@@ -120,7 +132,10 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 fn respond(body: Option<(Vec<u8>, &'static str)>) -> Response<Cow<'static, [u8]>> {
     let builder = Response::builder().header("Access-Control-Allow-Origin", "*");
     match body {
-        Some((bytes, mime)) => builder.header("Content-Type", mime).header("Cache-Control", "max-age=86400").body(Cow::Owned(bytes)),
+        Some((bytes, mime)) => builder
+            .header("Content-Type", mime)
+            .header("Cache-Control", "max-age=86400")
+            .body(Cow::Owned(bytes)),
         None => builder.status(404).body(Cow::Borrowed(&[][..])),
     }
     .unwrap_or_else(|_| Response::new(Cow::Borrowed(&[][..])))
@@ -133,7 +148,10 @@ fn serve_steam_art(app: &tauri::AppHandle, req: &Request<Vec<u8>>) -> Response<C
     respond(file.and_then(|(path, mime)| std::fs::read(path).ok().map(|b| (b, mime))))
 }
 
-fn serve_theme_file(app: &tauri::AppHandle, req: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+fn serve_theme_file(
+    app: &tauri::AppHandle,
+    req: &Request<Vec<u8>>,
+) -> Response<Cow<'static, [u8]>> {
     let st = app.state::<state::AppState>();
     let assets = |p: &str| state::asset(app, p);
     respond(st.themes.resolve(req.uri().path(), &assets))

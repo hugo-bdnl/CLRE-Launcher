@@ -11,7 +11,10 @@ pub struct Prefs {
 }
 
 pub fn data_dir() -> PathBuf {
-    std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(std::env::temp_dir).join("launcher")
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir)
+        .join("launcher")
 }
 
 impl Prefs {
@@ -22,12 +25,18 @@ impl Prefs {
             .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
             .filter(Value::is_object)
             .unwrap_or_else(|| json!({}));
-        Self { file, cache: Mutex::new(value) }
+        Self {
+            file,
+            cache: Mutex::new(value),
+        }
     }
 
     /// Copie des préférences : l'appelant peut la modifier sans toucher au cache.
     pub fn read(&self) -> Value {
-        self.cache.lock().map(|v| v.clone()).unwrap_or_else(|e| e.into_inner().clone())
+        self.cache
+            .lock()
+            .map(|v| v.clone())
+            .unwrap_or_else(|e| e.into_inner().clone())
     }
 
     /// Applique `change` à une copie, l'enregistre sur le disque, puis met le cache à jour.
@@ -64,7 +73,10 @@ pub fn write_atomic(file: &Path, value: &Value) -> Result<(), String> {
 /// Réglages système avec leurs valeurs par défaut (mêmes que la version Electron).
 pub fn system(prefs: &Value) -> Value {
     let mut base = json!({ "closeToTray": true, "autostart": false, "shortcut": true });
-    if let (Some(b), Some(s)) = (base.as_object_mut(), prefs.get("system").and_then(Value::as_object)) {
+    if let (Some(b), Some(s)) = (
+        base.as_object_mut(),
+        prefs.get("system").and_then(Value::as_object),
+    ) {
         b.extend(s.clone());
     }
     base

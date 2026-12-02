@@ -13,7 +13,10 @@ impl Vdf {
     /// Valeur sous `keys` (insensible à la casse), en descendant dans les objets.
     pub fn get(&self, keys: &[&str]) -> Option<&Vdf> {
         keys.iter().try_fold(self, |cur, k| match cur {
-            Vdf::Obj(items) => items.iter().find(|(name, _)| name.eq_ignore_ascii_case(k)).map(|(_, v)| v),
+            Vdf::Obj(items) => items
+                .iter()
+                .find(|(name, _)| name.eq_ignore_ascii_case(k))
+                .map(|(_, v)| v),
             Vdf::Str(_) => None,
         })
     }
@@ -26,7 +29,9 @@ impl Vdf {
     }
 
     pub fn num(&self, keys: &[&str]) -> i64 {
-        self.str(keys).and_then(|s| s.trim().parse().ok()).unwrap_or(0)
+        self.str(keys)
+            .and_then(|s| s.trim().parse().ok())
+            .unwrap_or(0)
     }
 
     pub fn entries(&self) -> &[(String, Vdf)] {
@@ -89,7 +94,10 @@ pub fn parse(text: &str) -> Vdf {
 }
 
 fn top(stack: &mut [(Option<String>, Vec<(String, Vdf)>)]) -> &mut Vec<(String, Vdf)> {
-    &mut stack.last_mut().expect("la racine reste toujours sur la pile").1
+    &mut stack
+        .last_mut()
+        .expect("la racine reste toujours sur la pile")
+        .1
 }
 
 fn read_quoted(chars: &[char], mut i: usize) -> (String, usize) {

@@ -3,20 +3,32 @@
 
 use super::appinfo::{self, Kv};
 use super::art;
-use crate::game::Game;
 use super::vdf::{self, Vdf};
+use crate::game::Game;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
 const STEAM64_BASE: u64 = 76_561_197_960_265_728;
 /// Steamworks, SteamVR, runtimes Linux… : pas des jeux
-const EXCLUDED_IDS: [u32; 8] = [228980, 250820, 1070560, 1391110, 1628350, 1826330, 1493710, 2180100];
+const EXCLUDED_IDS: [u32; 8] = [
+    228980, 250820, 1070560, 1391110, 1628350, 1826330, 1493710, 2180100,
+];
 
 /// Tags du magasin → ambiances du launcher
 const MOOD_TAGS: [(&str, &[i64]); 4] = [
-    ("chill", &[597, 1654, 1664, 599, 87918, 3810, 1702, 4136, 5350, 1643, 97376]),
-    ("intense", &[19, 1663, 1774, 4026, 1716, 3959, 29482, 1667, 1773, 4747, 1625]),
+    (
+        "chill",
+        &[
+            597, 1654, 1664, 599, 87918, 3810, 1702, 4136, 5350, 1643, 97376,
+        ],
+    ),
+    (
+        "intense",
+        &[
+            19, 1663, 1774, 4026, 1716, 3959, 29482, 1667, 1773, 4747, 1625,
+        ],
+    ),
     ("histoire", &[1742, 122, 21, 4166, 5984, 5608, 3799]),
     ("amis", &[3859, 1685, 3843, 1775, 3841, 7368, 128, 4508]),
 ];
@@ -64,7 +76,11 @@ pub fn load(steam_path: &Path, forced_id: Option<&str>) -> Result<SteamLibrary, 
     read_manifests(steam_path, &mut games);
     read_playtime(steam_path, &user.account_id, &mut games);
     let (favorites, hidden, collections) = read_collections(steam_path, &user.account_id);
-    for id in collections.iter().flat_map(|c| c.1.iter()).chain(favorites.iter()) {
+    for id in collections
+        .iter()
+        .flat_map(|c| c.1.iter())
+        .chain(favorites.iter())
+    {
         ensure(&mut games, *id);
     }
 
@@ -74,9 +90,14 @@ pub fn load(steam_path: &Path, forced_id: Option<&str>) -> Result<SteamLibrary, 
         .into_values()
         .filter_map(|mut g| {
             let common = g.appid.and_then(|id| info.get(&id));
-            let kind = common.and_then(|c| c.str(&["type"])).unwrap_or_default().to_lowercase();
+            let kind = common
+                .and_then(|c| c.str(&["type"]))
+                .unwrap_or_default()
+                .to_lowercase();
             let appid = g.appid.unwrap_or(0);
-            if EXCLUDED_IDS.contains(&appid) || !matches!(kind.as_str(), "" | "game" | "demo" | "mod") {
+            if EXCLUDED_IDS.contains(&appid)
+                || !matches!(kind.as_str(), "" | "game" | "demo" | "mod")
+            {
                 return None;
             }
             if common.is_none() && !g.installed {
@@ -104,18 +125,36 @@ pub fn load(steam_path: &Path, forced_id: Option<&str>) -> Result<SteamLibrary, 
     let known: HashSet<u32> = list.iter().filter_map(|g| g.appid).collect();
     let collections = collections
         .into_iter()
-        .map(|(c, apps)| Collection { apps: apps.iter().filter(|a| known.contains(a)).map(u32::to_string).collect(), ..c })
+        .map(|(c, apps)| Collection {
+            apps: apps
+                .iter()
+                .filter(|a| known.contains(a))
+                .map(u32::to_string)
+                .collect(),
+            ..c
+        })
         .filter(|c| !c.apps.is_empty())
         .collect();
-    Ok(SteamLibrary { steam_path: steam_path.to_path_buf(), user, users, games: list, collections })
+    Ok(SteamLibrary {
+        steam_path: steam_path.to_path_buf(),
+        user,
+        users,
+        games: list,
+        collections,
+    })
 }
 
 fn ensure(games: &mut BTreeMap<u32, Game>, appid: u32) -> &mut Game {
-    games.entry(appid).or_insert_with(|| Game { appid: Some(appid), ..Game::default() })
+    games.entry(appid).or_insert_with(|| Game {
+        appid: Some(appid),
+        ..Game::default()
+    })
 }
 
 fn find_users(steam_path: &Path) -> Vec<User> {
-    let Some(lu) = vdf::read(&steam_path.join("config").join("loginusers.vdf")) else { return Vec::new() };
+    let Some(lu) = vdf::read(&steam_path.join("config").join("loginusers.vdf")) else {
+        return Vec::new();
+    };
     let mut users: Vec<User> = lu
         .get(&["users"])
         .map(Vdf::entries)
@@ -124,7 +163,11 @@ fn find_users(steam_path: &Path) -> Vec<User> {
         .filter_map(|(id64, u)| {
             let account = id64.parse::<u64>().ok()?.checked_sub(STEAM64_BASE)?;
             Some(User {
-                name: u.str(&["PersonaName"]).or_else(|| u.str(&["AccountName"])).unwrap_or("?").to_string(),
+                name: u
+                    .str(&["PersonaName"])
+                    .or_else(|| u.str(&["AccountName"]))
+                    .unwrap_or("?")
+                    .to_string(),
                 id64: id64.clone(),
                 account_id: account.to_string(),
                 most_recent: u.str(&["MostRecent"]) == Some("1"),
@@ -132,7 +175,11 @@ fn find_users(steam_path: &Path) -> Vec<User> {
             })
         })
         .collect();
-    users.sort_by(|a, b| b.most_recent.cmp(&a.most_recent).then(b.timestamp.cmp(&a.timestamp)));
+    users.sort_by(|a, b| {
+        b.most_recent
+            .cmp(&a.most_recent)
+            .then(b.timestamp.cmp(&a.timestamp))
+    });
     users
 }
 
@@ -156,14 +203,20 @@ pub fn library_folders(steam_path: &Path) -> Vec<PathBuf> {
 fn read_manifests(steam_path: &Path, games: &mut BTreeMap<u32, Game>) {
     for folder in library_folders(steam_path) {
         let dir = folder.join("steamapps");
-        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
         for e in entries.flatten() {
             let name = e.file_name().to_string_lossy().to_string();
             if !(name.starts_with("appmanifest_") && name.ends_with(".acf")) {
                 continue;
             }
-            let Some(st) = vdf::read(&e.path()).and_then(|v| v.get(&["AppState"]).cloned()) else { continue };
-            let Ok(appid) = u32::try_from(st.num(&["appid"])) else { continue };
+            let Some(st) = vdf::read(&e.path()).and_then(|v| v.get(&["AppState"]).cloned()) else {
+                continue;
+            };
+            let Ok(appid) = u32::try_from(st.num(&["appid"])) else {
+                continue;
+            };
             let g = ensure(games, appid);
             if let Some(n) = st.str(&["name"]) {
                 g.name = n.to_string();
@@ -172,7 +225,10 @@ fn read_manifests(steam_path: &Path, games: &mut BTreeMap<u32, Game>) {
             g.installed = true;
             g.needs_update = flags & 2 != 0 || flags & 1024 != 0;
             g.size_on_disk = st.num(&["SizeOnDisk"]);
-            g.install_dir = Some(dir.join("common").join(st.str(&["installdir"]).unwrap_or_default()));
+            g.install_dir = Some(
+                dir.join("common")
+                    .join(st.str(&["installdir"]).unwrap_or_default()),
+            );
             g.library = Some(folder.clone());
             g.last_played = g.last_played.max(st.num(&["LastPlayed"]));
         }
@@ -180,11 +236,19 @@ fn read_manifests(steam_path: &Path, games: &mut BTreeMap<u32, Game>) {
 }
 
 fn read_playtime(steam_path: &Path, account_id: &str, games: &mut BTreeMap<u32, Game>) {
-    let file = steam_path.join("userdata").join(account_id).join("config").join("localconfig.vdf");
+    let file = steam_path
+        .join("userdata")
+        .join(account_id)
+        .join("config")
+        .join("localconfig.vdf");
     let Some(lc) = vdf::read(&file) else { return };
-    let Some(apps) = lc.get(&["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"]) else { return };
+    let Some(apps) = lc.get(&["UserLocalConfigStore", "Software", "Valve", "Steam", "apps"]) else {
+        return;
+    };
     for (id, a) in apps.entries() {
-        let Ok(appid) = id.parse::<u32>() else { continue };
+        let Ok(appid) = id.parse::<u32>() else {
+            continue;
+        };
         let (last, time) = (a.num(&["LastPlayed"]), a.num(&["Playtime"]));
         if last == 0 && time == 0 && !games.contains_key(&appid) {
             continue;
@@ -199,21 +263,49 @@ fn read_playtime(steam_path: &Path, account_id: &str, games: &mut BTreeMap<u32, 
 type Collections = (HashSet<u32>, HashSet<u32>, Vec<(Collection, Vec<u32>)>);
 
 fn read_collections(steam_path: &Path, account_id: &str) -> Collections {
-    let file = steam_path.join("userdata").join(account_id).join("config").join("cloudstorage").join("cloud-storage-namespace-1.json");
+    let file = steam_path
+        .join("userdata")
+        .join(account_id)
+        .join("config")
+        .join("cloudstorage")
+        .join("cloud-storage-namespace-1.json");
     let (mut fav, mut hidden, mut list) = (HashSet::new(), HashSet::new(), Vec::new());
-    let data: Vec<(String, serde_json::Value)> = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let data: Vec<(String, serde_json::Value)> = std::fs::read(&file)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
     for (key, entry) in data {
         if !key.starts_with("user-collections.") || entry["is_deleted"].as_bool() == Some(true) {
             continue;
         }
-        let Some(v) = entry["value"].as_str().and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok()) else { continue };
-        let added: Vec<u32> = v["added"].as_array().map(|a| a.iter().filter_map(|x| x.as_u64()).filter_map(|x| u32::try_from(x).ok()).collect()).unwrap_or_default();
+        let Some(v) = entry["value"]
+            .as_str()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+        else {
+            continue;
+        };
+        let added: Vec<u32> = v["added"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|x| x.as_u64())
+                    .filter_map(|x| u32::try_from(x).ok())
+                    .collect()
+            })
+            .unwrap_or_default();
         match v["id"].as_str() {
             Some("favorite") => fav.extend(added),
             Some("hidden") => hidden.extend(added),
             Some(id) if v.get("filterSpec").is_none_or(|f| f.is_null()) => {
                 let name = v["name"].as_str().unwrap_or(id).to_string();
-                list.push((Collection { id: id.to_string(), name, apps: Vec::new() }, added));
+                list.push((
+                    Collection {
+                        id: id.to_string(),
+                        name,
+                        apps: Vec::new(),
+                    },
+                    added,
+                ));
             }
             _ => {}
         }
@@ -222,22 +314,50 @@ fn read_collections(steam_path: &Path, account_id: &str) -> Collections {
 }
 
 fn fill_metadata(g: &mut Game, c: &Kv, kind: &str) {
-    let assoc = c.get(&["associations"]).map(Kv::entries).unwrap_or_default();
-    let role = |r: &str| assoc.iter().find(|(_, a)| a.str(&["type"]).as_deref() == Some(r)).and_then(|(_, a)| a.str(&["name"])).unwrap_or_default();
+    let assoc = c
+        .get(&["associations"])
+        .map(Kv::entries)
+        .unwrap_or_default();
+    let role = |r: &str| {
+        assoc
+            .iter()
+            .find(|(_, a)| a.str(&["type"]).as_deref() == Some(r))
+            .and_then(|(_, a)| a.str(&["name"]))
+            .unwrap_or_default()
+    };
     g.developer = role("developer");
     g.publisher = role("publisher");
-    g.release_date = Some(c.num(&["steam_release_date"])).filter(|d| *d > 0).unwrap_or_else(|| c.num(&["original_release_date"]));
+    g.release_date = Some(c.num(&["steam_release_date"]))
+        .filter(|d| *d > 0)
+        .unwrap_or_else(|| c.num(&["original_release_date"]));
     g.review_pct = c.num(&["review_percentage"]);
     g.controller = c.str(&["controller_support"]).unwrap_or_default();
-    let tags: Vec<i64> = c.get(&["store_tags"]).map(Kv::entries).unwrap_or_default().iter().map(|(_, t)| match t {
-        Kv::Int(n) => *n,
-        Kv::Str(s) => s.parse().unwrap_or(0),
-        Kv::Obj(_) => 0,
-    }).filter(|t| *t > 0).collect();
-    let categories: Vec<i64> = c.get(&["category"]).map(Kv::entries).unwrap_or_default().iter().filter_map(|(k, _)| k.trim_start_matches("category_").parse().ok()).collect();
+    let tags: Vec<i64> = c
+        .get(&["store_tags"])
+        .map(Kv::entries)
+        .unwrap_or_default()
+        .iter()
+        .map(|(_, t)| match t {
+            Kv::Int(n) => *n,
+            Kv::Str(s) => s.parse().unwrap_or(0),
+            Kv::Obj(_) => 0,
+        })
+        .filter(|t| *t > 0)
+        .collect();
+    let categories: Vec<i64> = c
+        .get(&["category"])
+        .map(Kv::entries)
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|(k, _)| k.trim_start_matches("category_").parse().ok())
+        .collect();
     // Les tags sont triés par pertinence : on ne garde que les plus représentatifs
     let top: HashSet<i64> = tags.iter().take(6).copied().collect();
-    g.moods = MOOD_TAGS.iter().filter(|(_, ids)| ids.iter().any(|id| top.contains(id))).map(|(m, _)| *m).collect();
+    g.moods = MOOD_TAGS
+        .iter()
+        .filter(|(_, ids)| ids.iter().any(|id| top.contains(id)))
+        .map(|(m, _)| *m)
+        .collect();
     if !g.moods.contains(&"amis") && categories.iter().any(|c| FRIEND_CATEGORIES.contains(c)) {
         g.moods.push("amis");
     }
@@ -255,7 +375,11 @@ mod tests {
         let t = std::time::Instant::now();
         let lib = super::load(&path, None).expect("bibliothèque lue");
         let installed = lib.games.iter().filter(|g| g.installed).count();
-        let local_art = lib.games.iter().filter(|g| g.art.cover.starts_with(crate::steam::art::LOCAL_PREFIX)).count();
+        let local_art = lib
+            .games
+            .iter()
+            .filter(|g| g.art.cover.starts_with(crate::steam::art::LOCAL_PREFIX))
+            .count();
         let with_meta = lib.games.iter().filter(|g| !g.developer.is_empty()).count();
         println!("{} jeux ({installed} installés, {with_meta} avec métadonnées, {local_art} jaquettes locales), {} collections, en {:?}", lib.games.len(), lib.collections.len(), t.elapsed());
         assert!(!lib.games.is_empty());

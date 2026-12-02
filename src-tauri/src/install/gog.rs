@@ -23,7 +23,10 @@ const EMBED: &str = "https://embed.gog.com";
 const OWNED_TTL: Duration = Duration::from_secs(10 * 60);
 
 fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,9 +95,15 @@ pub fn installed(dir: &Path, id: &str) -> bool {
 
 impl Gog {
     pub fn new(dir: &Path) -> Self {
-        let auth = std::fs::read(dir.join("gog-auth.dpapi")).ok().and_then(|b| windows::unprotect(&b)).and_then(|b| serde_json::from_slice(&b).ok());
+        let auth = std::fs::read(dir.join("gog-auth.dpapi"))
+            .ok()
+            .and_then(|b| windows::unprotect(&b))
+            .and_then(|b| serde_json::from_slice(&b).ok());
         // Les téléchargements interrompus (launcher fermé) reprennent en pause ; ceux déjà installés disparaissent
-        let jobs: Vec<Job> = std::fs::read(dir.join("gog-queue.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let jobs: Vec<Job> = std::fs::read(dir.join("gog-queue.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
         let jobs = jobs
             .into_iter()
             .filter(|j| {
@@ -104,10 +113,28 @@ impl Gog {
                 }
                 !done
             })
-            .map(|j| Job { state: if j.state == "error" { "error".into() } else { "paused".into() }, ..j })
+            .map(|j| Job {
+                state: if j.state == "error" {
+                    "error".into()
+                } else {
+                    "paused".into()
+                },
+                ..j
+            })
             .collect();
-        let owned = std::fs::read(dir.join("gog-owned.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Self { dir: dir.to_path_buf(), auth: Mutex::new(auth), jobs: Mutex::new(jobs), owned: Mutex::new((owned, None)), refreshing: AtomicBool::new(false), worker: AtomicBool::new(false), stop: Mutex::new(None) }
+        let owned = std::fs::read(dir.join("gog-owned.json"))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        Self {
+            dir: dir.to_path_buf(),
+            auth: Mutex::new(auth),
+            jobs: Mutex::new(jobs),
+            owned: Mutex::new((owned, None)),
+            refreshing: AtomicBool::new(false),
+            worker: AtomicBool::new(false),
+            stop: Mutex::new(None),
+        }
     }
 
     // ---------- Compte ----------
@@ -115,7 +142,10 @@ impl Gog {
         let file = self.dir.join("gog-auth.dpapi");
         match &a {
             Some(a) => {
-                if let Some(enc) = serde_json::to_vec(a).ok().and_then(|b| windows::protect(&b)) {
+                if let Some(enc) = serde_json::to_vec(a)
+                    .ok()
+                    .and_then(|b| windows::protect(&b))
+                {
                     if let Err(e) = std::fs::write(&file, enc) {
                         eprintln!("GOG : jeton non enregistré : {e}");
                     }
@@ -144,28 +174,56 @@ impl Gog {
     }
 
     fn token_request(params: &[(&str, &str)]) -> Result<Auth, String> {
-        let mut req = agent(30).get("https://auth.gog.com/token").query("client_id", CLIENT_ID).query("client_secret", CLIENT_SECRET);
+        let mut req = agent(30)
+            .get("https://auth.gog.com/token")
+            .query("client_id", CLIENT_ID)
+            .query("client_secret", CLIENT_SECRET);
         for (k, v) in params {
             req = req.query(*k, *v);
         }
         let mut r = req.call().map_err(|e| format!("GOG injoignable : {e}"))?;
         if !r.status().is_success() {
-            return Err(format!("GOG a refusé la connexion (HTTP {})", r.status().as_u16()));
+            return Err(format!(
+                "GOG a refusé la connexion (HTTP {})",
+                r.status().as_u16()
+            ));
         }
-        let j: Value = r.body_mut().read_json().map_err(|_| "Réponse de GOG inattendue")?;
-        let access = j["access_token"].as_str().ok_or("Réponse de GOG inattendue")?.to_string();
-        Ok(Auth { access, refresh: j["refresh_token"].as_str().unwrap_or("").into(), expires: now_ms() + j["expires_in"].as_i64().unwrap_or(3600) * 1000 - 60_000, username: String::new() })
+        let j: Value = r
+            .body_mut()
+            .read_json()
+            .map_err(|_| "Réponse de GOG inattendue")?;
+        let access = j["access_token"]
+            .as_str()
+            .ok_or("Réponse de GOG inattendue")?
+            .to_string();
+        Ok(Auth {
+            access,
+            refresh: j["refresh_token"].as_str().unwrap_or("").into(),
+            expires: now_ms() + j["expires_in"].as_i64().unwrap_or(3600) * 1000 - 60_000,
+            username: String::new(),
+        })
     }
 
     fn token(&self) -> Result<String, String> {
-        let a = self.auth.lock().ok().and_then(|a| a.clone()).ok_or("Connecte ton compte GOG")?;
+        let a = self
+            .auth
+            .lock()
+            .ok()
+            .and_then(|a| a.clone())
+            .ok_or("Connecte ton compte GOG")?;
         if now_ms() < a.expires {
             return Ok(a.access);
         }
-        match Self::token_request(&[("grant_type", "refresh_token"), ("refresh_token", &a.refresh)]) {
+        match Self::token_request(&[
+            ("grant_type", "refresh_token"),
+            ("refresh_token", &a.refresh),
+        ]) {
             Ok(t) => {
                 let access = t.access.clone();
-                self.write_auth(Some(Auth { username: a.username, ..t }));
+                self.write_auth(Some(Auth {
+                    username: a.username,
+                    ..t
+                }));
                 Ok(access)
             }
             Err(e) if e.contains("HTTP 4") => {
@@ -177,17 +235,33 @@ impl Gog {
     }
 
     fn api(&self, url: &str) -> Result<Value, String> {
-        let mut r = agent(30).get(url).header("Authorization", &format!("Bearer {}", self.token()?)).call().map_err(|e| format!("GOG injoignable : {e}"))?;
+        let mut r = agent(30)
+            .get(url)
+            .header("Authorization", &format!("Bearer {}", self.token()?))
+            .call()
+            .map_err(|e| format!("GOG injoignable : {e}"))?;
         if !r.status().is_success() {
             return Err(format!("GOG indisponible (HTTP {})", r.status().as_u16()));
         }
-        r.body_mut().with_config().limit(16 * 1024 * 1024).read_json().map_err(|e| e.to_string())
+        r.body_mut()
+            .with_config()
+            .limit(16 * 1024 * 1024)
+            .read_json()
+            .map_err(|e| e.to_string())
     }
 
     pub fn finish_login(&self, code: &str) -> Result<(), String> {
-        let t = Self::token_request(&[("grant_type", "authorization_code"), ("code", code), ("redirect_uri", REDIRECT)])?;
+        let t = Self::token_request(&[
+            ("grant_type", "authorization_code"),
+            ("code", code),
+            ("redirect_uri", REDIRECT),
+        ])?;
         self.write_auth(Some(t.clone()));
-        let username = self.api(&format!("{EMBED}/userData.json")).ok().and_then(|u| u["username"].as_str().map(String::from)).unwrap_or_default();
+        let username = self
+            .api(&format!("{EMBED}/userData.json"))
+            .ok()
+            .and_then(|u| u["username"].as_str().map(String::from))
+            .unwrap_or_default();
         self.write_auth(Some(Auth { username, ..t }));
         if let Ok(mut o) = self.owned.lock() {
             o.1 = None;
@@ -198,9 +272,18 @@ impl Gog {
     /// Connexion dans le navigateur : on accepte l'adresse finale entière ou juste le code.
     pub fn code_from_pasted(text: &str) -> Result<String, String> {
         let s = text.trim();
-        let from_url = tauri::Url::parse(s).ok().and_then(|u| u.query_pairs().find(|(k, _)| k == "code").map(|(_, v)| v.into_owned()));
-        let bare = (s.len() >= 20 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| s.to_string());
-        from_url.or(bare).ok_or_else(|| "Colle l’adresse complète de la page GOG affichée après la connexion".into())
+        let from_url = tauri::Url::parse(s).ok().and_then(|u| {
+            u.query_pairs()
+                .find(|(k, _)| k == "code")
+                .map(|(_, v)| v.into_owned())
+        });
+        let bare = (s.len() >= 20
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .then(|| s.to_string());
+        from_url.or(bare).ok_or_else(|| {
+            "Colle l’adresse complète de la page GOG affichée après la connexion".into()
+        })
     }
 
     pub fn logout(&self) {
@@ -217,7 +300,11 @@ impl Gog {
         if !self.connected() {
             return Vec::new();
         }
-        let (list, fresh) = self.owned.lock().map(|o| (o.0.clone(), o.1.is_some_and(|t| t.elapsed() < OWNED_TTL))).unwrap_or_default();
+        let (list, fresh) = self
+            .owned
+            .lock()
+            .map(|o| (o.0.clone(), o.1.is_some_and(|t| t.elapsed() < OWNED_TTL)))
+            .unwrap_or_default();
         if !fresh && !self.refreshing.swap(true, Ordering::SeqCst) {
             let app = app.clone();
             std::thread::spawn(move || {
@@ -226,12 +313,16 @@ impl Gog {
                 gog.refreshing.store(false, Ordering::SeqCst);
                 if let Ok(new) = result {
                     let changed = gog.owned.lock().map(|mut o| {
-                        let changed = serde_json::to_string(&o.0).ok() != serde_json::to_string(&new).ok();
+                        let changed =
+                            serde_json::to_string(&o.0).ok() != serde_json::to_string(&new).ok();
                         *o = (new.clone(), Some(Instant::now()));
                         changed
                     });
                     if changed.unwrap_or(false) {
-                        let _ = crate::prefs::write_atomic(&gog.dir.join("gog-owned.json"), &json!(new));
+                        let _ = crate::prefs::write_atomic(
+                            &gog.dir.join("gog-owned.json"),
+                            &json!(new),
+                        );
                         let _ = tauri::Emitter::emit(&app, "library-changed", ());
                     }
                 }
@@ -244,11 +335,21 @@ impl Gog {
         let mut out = Vec::new();
         let (mut page, mut pages) = (1, 1);
         while page <= pages && page <= 50 {
-            let j = self.api(&format!("{EMBED}/account/getFilteredProducts?mediaType=1&sortBy=title&page={page}"))?;
+            let j = self.api(&format!(
+                "{EMBED}/account/getFilteredProducts?mediaType=1&sortBy=title&page={page}"
+            ))?;
             pages = j["totalPages"].as_i64().unwrap_or(1);
-            for p in j["products"].as_array().into_iter().flatten().filter(|p| p["worksOn"]["Windows"] == true) {
+            for p in j["products"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|p| p["worksOn"]["Windows"] == true)
+            {
                 if let Some(id) = p["id"].as_i64() {
-                    out.push(Owned { id: id.to_string(), title: p["title"].as_str().unwrap_or("").to_string() });
+                    out.push(Owned {
+                        id: id.to_string(),
+                        title: p["title"].as_str().unwrap_or("").to_string(),
+                    });
                 }
             }
             page += 1;
@@ -260,18 +361,50 @@ impl Gog {
     fn installer_files(&self, id: &str) -> Result<(String, Vec<JobFile>), String> {
         let d = self.api(&format!("{EMBED}/account/gameDetails/{id}.json"))?;
         // GOG renvoie une liste vide quand le jeu n'est pas sur le compte connecté
-        let title = d["title"].as_str().filter(|_| d.is_object()).ok_or("Ce jeu n’est pas sur ton compte GOG")?.to_string();
+        let title = d["title"]
+            .as_str()
+            .filter(|_| d.is_object())
+            .ok_or("Ce jeu n’est pas sur ton compte GOG")?
+            .to_string();
         let pick = |downloads: &Value| -> Vec<Value> {
-            let langs: Vec<&Value> = downloads.as_array().into_iter().flatten().filter(|x| x[1]["windows"].as_array().is_some_and(|w| !w.is_empty())).collect();
-            let lang = |pat: &str| langs.iter().find(|l| l[0].as_str().is_some_and(|n| n.to_lowercase().contains(pat))).copied();
-            lang("fran").or_else(|| lang("english")).or_else(|| langs.first().copied()).and_then(|l| l[1]["windows"].as_array().cloned()).unwrap_or_default()
+            let langs: Vec<&Value> = downloads
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter(|x| x[1]["windows"].as_array().is_some_and(|w| !w.is_empty()))
+                .collect();
+            let lang = |pat: &str| {
+                langs
+                    .iter()
+                    .find(|l| {
+                        l[0].as_str()
+                            .is_some_and(|n| n.to_lowercase().contains(pat))
+                    })
+                    .copied()
+            };
+            lang("fran")
+                .or_else(|| lang("english"))
+                .or_else(|| langs.first().copied())
+                .and_then(|l| l[1]["windows"].as_array().cloned())
+                .unwrap_or_default()
         };
-        let file = |f: &Value, name: &str, group: u32| JobFile { url: f["manualUrl"].as_str().unwrap_or("").into(), size: size_of(f["size"].as_str().unwrap_or("")), name: name.into(), group, done: false, got: 0.0, path: None };
+        let file = |f: &Value, name: &str, group: u32| JobFile {
+            url: f["manualUrl"].as_str().unwrap_or("").into(),
+            size: size_of(f["size"].as_str().unwrap_or("")),
+            name: name.into(),
+            group,
+            done: false,
+            got: 0.0,
+            path: None,
+        };
         let base = pick(&d["downloads"]);
         if base.is_empty() {
             return Err("Pas d’installateur Windows pour ce jeu".into());
         }
-        let mut files: Vec<JobFile> = base.iter().map(|f| file(f, f["name"].as_str().unwrap_or(&title), 0)).collect();
+        let mut files: Vec<JobFile> = base
+            .iter()
+            .map(|f| file(f, f["name"].as_str().unwrap_or(&title), 0))
+            .collect();
         for (i, dlc) in d["dlcs"].as_array().into_iter().flatten().enumerate() {
             for f in pick(&dlc["downloads"]) {
                 files.push(file(&f, dlc["title"].as_str().unwrap_or(""), i as u32 + 1));
@@ -282,15 +415,34 @@ impl Gog {
 
     // ---------- File de téléchargement ----------
     pub fn list(&self) -> Vec<DownloadView> {
-        self.jobs.lock().map(|jobs| jobs.iter().map(|j| {
-            let total = j.total.max(1.0);
-            DownloadView {
-                key: j.key.clone(), name: j.name.clone(), store: "gog", phase: j.state.clone(), error: j.error.clone(),
-                kind: if j.update { "update" } else { "install" }, bytes: j.bytes, total: j.total,
-                progress: if j.state == "installing" { 1.0 } else { (j.bytes / total).min(1.0) },
-                remaining: (j.total - j.bytes).max(0.0), active: j.state == "downloading" || j.state == "installing", speed: j.speed,
-            }
-        }).collect()).unwrap_or_default()
+        self.jobs
+            .lock()
+            .map(|jobs| {
+                jobs.iter()
+                    .map(|j| {
+                        let total = j.total.max(1.0);
+                        DownloadView {
+                            key: j.key.clone(),
+                            name: j.name.clone(),
+                            store: "gog",
+                            phase: j.state.clone(),
+                            error: j.error.clone(),
+                            kind: if j.update { "update" } else { "install" },
+                            bytes: j.bytes,
+                            total: j.total,
+                            progress: if j.state == "installing" {
+                                1.0
+                            } else {
+                                (j.bytes / total).min(1.0)
+                            },
+                            remaining: (j.total - j.bytes).max(0.0),
+                            active: j.state == "downloading" || j.state == "installing",
+                            speed: j.speed,
+                        }
+                    })
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     fn save(&self, jobs: &[Job]) {
@@ -306,7 +458,14 @@ impl Gog {
         Some(out)
     }
 
-    pub fn enqueue(&self, app: &AppHandle, id: &str, name: &str, root: &Path, update_dir: Option<PathBuf>) -> Result<(), String> {
+    pub fn enqueue(
+        &self,
+        app: &AppHandle,
+        id: &str,
+        name: &str,
+        root: &Path,
+        update_dir: Option<PathBuf>,
+    ) -> Result<(), String> {
         if !id.chars().all(|c| c.is_ascii_digit()) {
             return Err("Identifiant GOG invalide".into());
         }
@@ -330,13 +489,29 @@ impl Gog {
         // Installateur + jeu installé : il faut environ deux fois la taille
         let need = total * if update_dir.is_some() { 1.1 } else { 2.1 };
         if super::free_space(root).is_some_and(|free| (free as f64) < need) {
-            return Err(format!("Pas assez de place : il faut environ {} Go", (need / 1e9).ceil()));
+            return Err(format!(
+                "Pas assez de place : il faut environ {} Go",
+                (need / 1e9).ceil()
+            ));
         }
-        let title = if name.is_empty() { title } else { name.to_string() };
+        let title = if name.is_empty() {
+            title
+        } else {
+            name.to_string()
+        };
         let job = Job {
-            key, id: id.into(), state: "queued".into(), error: String::new(), bytes: 0.0, total, update: update_dir.is_some(),
-            dl_dir: root.join(".clre-downloads").join(id), install_dir: update_dir.unwrap_or_else(|| root.join(safe_name(&title))),
-            name: title, files, speed: 0.0,
+            key,
+            id: id.into(),
+            state: "queued".into(),
+            error: String::new(),
+            bytes: 0.0,
+            total,
+            update: update_dir.is_some(),
+            dl_dir: root.join(".clre-downloads").join(id),
+            install_dir: update_dir.unwrap_or_else(|| root.join(safe_name(&title))),
+            name: title,
+            files,
+            speed: 0.0,
         };
         self.with_jobs(|jobs| jobs.push(job));
         self.spawn_worker(app);
@@ -347,7 +522,10 @@ impl Gog {
     pub fn pause(&self, app: &AppHandle, key: &str) {
         self.stop_if_current(key);
         self.with_jobs(|jobs| {
-            if let Some(j) = jobs.iter_mut().find(|j| j.key == key && j.state != "installing") {
+            if let Some(j) = jobs
+                .iter_mut()
+                .find(|j| j.key == key && j.state != "installing")
+            {
                 j.state = "paused".into();
                 j.speed = 0.0;
             }
@@ -357,7 +535,10 @@ impl Gog {
 
     pub fn resume(&self, app: &AppHandle, key: &str) {
         self.with_jobs(|jobs| {
-            if let Some(j) = jobs.iter_mut().find(|j| j.key == key && j.state != "downloading" && j.state != "installing") {
+            if let Some(j) = jobs
+                .iter_mut()
+                .find(|j| j.key == key && j.state != "downloading" && j.state != "installing")
+            {
                 j.state = "queued".into();
                 j.error.clear();
             }
@@ -368,7 +549,9 @@ impl Gog {
 
     pub fn cancel(&self, app: &AppHandle, key: &str) {
         let removed = self.with_jobs(|jobs| {
-            let i = jobs.iter().position(|j| j.key == key && j.state != "installing")?;
+            let i = jobs
+                .iter()
+                .position(|j| j.key == key && j.state != "installing")?;
             Some(jobs.remove(i))
         });
         if let Some(Some(j)) = removed {
@@ -379,7 +562,10 @@ impl Gog {
     }
 
     fn stop_if_current(&self, key: &str) {
-        let running = self.jobs.lock().is_ok_and(|jobs| jobs.iter().any(|j| j.key == key && j.state == "downloading"));
+        let running = self.jobs.lock().is_ok_and(|jobs| {
+            jobs.iter()
+                .any(|j| j.key == key && j.state == "downloading")
+        });
         if running {
             if let Some(flag) = self.stop.lock().ok().and_then(|s| s.clone()) {
                 flag.store(true, Ordering::SeqCst);
@@ -392,31 +578,36 @@ impl Gog {
             return; // un travail tourne déjà : il prendra la suite
         }
         let app = app.clone();
-        std::thread::Builder::new().name("gog-telechargements".into()).spawn(move || {
-            let gog = &app.state::<crate::state::AppState>().gog;
-            while let Some(key) = gog.next_queued() {
-                let stop = Arc::new(AtomicBool::new(false));
-                if let Ok(mut s) = gog.stop.lock() {
-                    *s = Some(stop.clone());
-                }
-                let result = gog.run(&app, &key, &stop);
-                if stop.load(Ordering::SeqCst) {
-                    continue; // pause ou annulation : l'état est déjà à jour
-                }
-                match result {
-                    Ok(name) => super::done(&app, &name),
-                    Err(e) => {
-                        gog.with_jobs(|jobs| if let Some(j) = jobs.iter_mut().find(|j| j.key == key) {
-                            j.state = "error".into();
-                            j.error = e;
-                            j.speed = 0.0;
-                        });
-                        super::emit(&app, true);
+        std::thread::Builder::new()
+            .name("gog-telechargements".into())
+            .spawn(move || {
+                let gog = &app.state::<crate::state::AppState>().gog;
+                while let Some(key) = gog.next_queued() {
+                    let stop = Arc::new(AtomicBool::new(false));
+                    if let Ok(mut s) = gog.stop.lock() {
+                        *s = Some(stop.clone());
+                    }
+                    let result = gog.run(&app, &key, &stop);
+                    if stop.load(Ordering::SeqCst) {
+                        continue; // pause ou annulation : l'état est déjà à jour
+                    }
+                    match result {
+                        Ok(name) => super::done(&app, &name),
+                        Err(e) => {
+                            gog.with_jobs(|jobs| {
+                                if let Some(j) = jobs.iter_mut().find(|j| j.key == key) {
+                                    j.state = "error".into();
+                                    j.error = e;
+                                    j.speed = 0.0;
+                                }
+                            });
+                            super::emit(&app, true);
+                        }
                     }
                 }
-            }
-            gog.worker.store(false, Ordering::SeqCst);
-        }).ok();
+                gog.worker.store(false, Ordering::SeqCst);
+            })
+            .ok();
     }
 
     fn next_queued(&self) -> Option<String> {
@@ -424,11 +615,17 @@ impl Gog {
             let j = jobs.iter_mut().find(|j| j.state == "queued")?;
             j.state = "downloading".into();
             Some(j.key.clone())
-        }).flatten()
+        })
+        .flatten()
     }
 
     fn job(&self, key: &str) -> Option<Job> {
-        self.jobs.lock().ok()?.iter().find(|j| j.key == key).cloned()
+        self.jobs
+            .lock()
+            .ok()?
+            .iter()
+            .find(|j| j.key == key)
+            .cloned()
     }
 
     /// Télécharge les fichiers manquants, puis lance les installateurs. Renvoie le nom du jeu.
@@ -443,20 +640,33 @@ impl Gog {
             if stop.load(Ordering::SeqCst) {
                 return Ok(String::new());
             }
-            self.with_jobs(|jobs| if let Some(j) = jobs.iter_mut().find(|j| j.key == key) {
-                j.files[i].done = true;
+            self.with_jobs(|jobs| {
+                if let Some(j) = jobs.iter_mut().find(|j| j.key == key) {
+                    j.files[i].done = true;
+                }
             });
         }
-        self.with_jobs(|jobs| if let Some(j) = jobs.iter_mut().find(|j| j.key == key) {
-            j.state = "installing".into();
-            j.speed = 0.0;
+        self.with_jobs(|jobs| {
+            if let Some(j) = jobs.iter_mut().find(|j| j.key == key) {
+                j.state = "installing".into();
+                j.speed = 0.0;
+            }
         });
         super::emit(app, true);
         let job = self.job(key).ok_or("Téléchargement retiré")?;
         // Un installateur par groupe (jeu puis DLC) : le premier .exe du groupe, les .bin l'accompagnent
         let mut groups: Vec<u32> = job.files.iter().map(|f| f.group).collect();
         groups.dedup();
-        let setups: Vec<PathBuf> = groups.iter().filter_map(|g| job.files.iter().filter(|f| f.group == *g).filter_map(|f| f.path.clone()).find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")))).collect();
+        let setups: Vec<PathBuf> = groups
+            .iter()
+            .filter_map(|g| {
+                job.files
+                    .iter()
+                    .filter(|f| f.group == *g)
+                    .filter_map(|f| f.path.clone())
+                    .find(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")))
+            })
+            .collect();
         if setups.is_empty() {
             return Err("Installateur introuvable dans le téléchargement".into());
         }
@@ -466,15 +676,29 @@ impl Gog {
         Ok(job.name)
     }
 
-    fn download(&self, app: &AppHandle, key: &str, i: usize, stop: &AtomicBool) -> Result<(), String> {
+    fn download(
+        &self,
+        app: &AppHandle,
+        key: &str,
+        i: usize,
+        stop: &AtomicBool,
+    ) -> Result<(), String> {
         let job = self.job(key).ok_or("Téléchargement retiré")?;
         let f = &job.files[i];
-        let have = f.path.as_ref().and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
-        let mut req = agent(60).get(&format!("{EMBED}{}", f.url)).header("Authorization", &format!("Bearer {}", self.token()?));
+        let have = f
+            .path
+            .as_ref()
+            .and_then(|p| std::fs::metadata(p).ok())
+            .map_or(0, |m| m.len());
+        let mut req = agent(60)
+            .get(&format!("{EMBED}{}", f.url))
+            .header("Authorization", &format!("Bearer {}", self.token()?));
         if have > 0 {
             req = req.header("Range", &format!("bytes={have}-"));
         }
-        let r = req.call().map_err(|e| format!("Téléchargement interrompu : {e}"))?;
+        let r = req
+            .call()
+            .map_err(|e| format!("Téléchargement interrompu : {e}"))?;
         let status = r.status().as_u16();
         // 416 : le fichier était déjà complet (arrêt juste avant de le noter « fini »)
         if status == 416 && have > 0 {
@@ -492,11 +716,28 @@ impl Gog {
         let partial = status == 206;
         // Le lien GOG redirige vers le CDN ; le nom du fichier est dans l'adresse finale
         let path = f.path.clone().unwrap_or_else(|| {
-            let last = r.get_uri().path().rsplit('/').next().unwrap_or("").to_string();
-            let decoded = percent_encoding::percent_decode_str(&last).decode_utf8_lossy().to_string();
-            job.dl_dir.join(if decoded.is_empty() { format!("setup-{}.exe", job.id) } else { safe_name(&decoded) })
+            let last = r
+                .get_uri()
+                .path()
+                .rsplit('/')
+                .next()
+                .unwrap_or("")
+                .to_string();
+            let decoded = percent_encoding::percent_decode_str(&last)
+                .decode_utf8_lossy()
+                .to_string();
+            job.dl_dir.join(if decoded.is_empty() {
+                format!("setup-{}.exe", job.id)
+            } else {
+                safe_name(&decoded)
+            })
         });
-        let len = r.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+        let len = r
+            .headers()
+            .get("content-length")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse::<f64>().ok())
+            .unwrap_or(0.0);
         let start = if partial { have as f64 } else { 0.0 };
         self.update_file(key, i, |j, f| {
             if len > 0.0 {
@@ -507,7 +748,13 @@ impl Gog {
             f.got = start;
             f.path = Some(path.clone());
         });
-        let mut out = std::fs::OpenOptions::new().create(true).write(true).append(partial).truncate(!partial).open(&path).map_err(|e| format!("Écriture impossible : {e}"))?;
+        let mut out = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .append(partial)
+            .truncate(!partial)
+            .open(&path)
+            .map_err(|e| format!("Écriture impossible : {e}"))?;
         let mut body = r.into_body().into_with_config().limit(u64::MAX).reader();
         let mut buf = vec![0u8; 256 * 1024];
         let (mut window_start, mut window_bytes) = (Instant::now(), 0usize);
@@ -515,11 +762,14 @@ impl Gog {
             if stop.load(Ordering::SeqCst) {
                 return Ok(());
             }
-            let n = body.read(&mut buf).map_err(|e| format!("Téléchargement interrompu : {e}"))?;
+            let n = body
+                .read(&mut buf)
+                .map_err(|e| format!("Téléchargement interrompu : {e}"))?;
             if n == 0 {
                 break;
             }
-            out.write_all(&buf[..n]).map_err(|e| format!("Écriture impossible : {e}"))?;
+            out.write_all(&buf[..n])
+                .map_err(|e| format!("Écriture impossible : {e}"))?;
             window_bytes += n;
             let elapsed = window_start.elapsed();
             if elapsed >= Duration::from_secs(1) {
@@ -585,7 +835,13 @@ mod tests {
 
     #[test]
     fn lit_le_code_colle() {
-        assert_eq!(Gog::code_from_pasted("https://embed.gog.com/on_login_success?origin=client&code=abcDEF123_-xyz456789").unwrap(), "abcDEF123_-xyz456789");
+        assert_eq!(
+            Gog::code_from_pasted(
+                "https://embed.gog.com/on_login_success?origin=client&code=abcDEF123_-xyz456789"
+            )
+            .unwrap(),
+            "abcDEF123_-xyz456789"
+        );
         assert!(Gog::code_from_pasted("pas un code").is_err());
     }
 

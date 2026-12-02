@@ -24,8 +24,13 @@ fn create(app: &tauri::AppHandle) -> tauri::Result<()> {
     // Le thème est connu avant le premier affichage : pas d'appel synchrone ni de clignement
     // --self-test (versions de développement) : la page parcourt toutes ses vues et note les erreurs
     let self_test = cfg!(debug_assertions) && std::env::args().any(|a| a == "--self-test");
-    let boot = format!("window.__CLRE_BOOT__ = {};", serde_json::json!({ "theme": theme, "selfTest": self_test }));
-    let close_to_tray = crate::prefs::system(&st.prefs.read())["closeToTray"].as_bool().unwrap_or(true);
+    let boot = format!(
+        "window.__CLRE_BOOT__ = {};",
+        serde_json::json!({ "theme": theme, "selfTest": self_test })
+    );
+    let close_to_tray = crate::prefs::system(&st.prefs.read())["closeToTray"]
+        .as_bool()
+        .unwrap_or(true);
     let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::App("index.html".into()))
         .title("CLRE-Launcher")
         .inner_size(1440.0, 900.0)

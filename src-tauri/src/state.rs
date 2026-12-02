@@ -43,7 +43,10 @@ impl AppState {
     /// Dossier de Steam, cherché une fois puis gardé tant qu'il existe.
     pub fn steam_path(&self) -> Option<PathBuf> {
         let mut cached = self.steam_path.lock().ok()?;
-        if cached.as_ref().is_none_or(|p| !p.join("steamapps").is_dir()) {
+        if cached
+            .as_ref()
+            .is_none_or(|p| !p.join("steamapps").is_dir())
+        {
             *cached = crate::steam::find_steam_path();
         }
         cached.clone()
@@ -61,12 +64,22 @@ impl AppState {
 
     /// Jeux hors Steam installés dont on connaît les exécutables : (clé, nom, exécutables).
     pub fn watched(&self) -> Vec<(String, String, Vec<String>)> {
-        let Ok(games) = self.games.lock() else { return Vec::new() };
-        games.values().filter(|g| g.store != "steam" && g.installed && !g.process_names.is_empty()).map(|g| (g.key.clone(), g.name.clone(), g.process_names.clone())).collect()
+        let Ok(games) = self.games.lock() else {
+            return Vec::new();
+        };
+        games
+            .values()
+            .filter(|g| g.store != "steam" && g.installed && !g.process_names.is_empty())
+            .map(|g| (g.key.clone(), g.name.clone(), g.process_names.clone()))
+            .collect()
     }
 
     pub fn name_of(&self, key: &str) -> String {
-        self.games.lock().ok().and_then(|g| g.get(key).map(|x| x.name.clone())).unwrap_or_else(|| key.to_string())
+        self.games
+            .lock()
+            .ok()
+            .and_then(|g| g.get(key).map(|x| x.name.clone()))
+            .unwrap_or_else(|| key.to_string())
     }
 
     pub fn running(&self) -> Vec<String> {
@@ -85,5 +98,7 @@ impl AppState {
 
 /// Fichier embarqué de l'interface (thèmes intégrés).
 pub fn asset(app: &tauri::AppHandle, path: &str) -> Option<Vec<u8>> {
-    app.asset_resolver().get(path.to_string()).map(|a| a.bytes().to_vec())
+    app.asset_resolver()
+        .get(path.to_string())
+        .map(|a| a.bytes().to_vec())
 }

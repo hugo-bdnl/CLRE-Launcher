@@ -37,7 +37,10 @@ mod tests {
         let games = super::load_all(&serde_json::Value::Null);
         println!("{} jeux hors Steam en {:?}", games.len(), t.elapsed());
         for g in &games {
-            println!("  {:<9} {:<40} installé={} exe={:?} dossier={:?}", g.store, g.name, g.installed, g.process_names, g.install_dir);
+            println!(
+                "  {:<9} {:<40} installé={} exe={:?} dossier={:?}",
+                g.store, g.name, g.installed, g.process_names, g.install_dir
+            );
         }
     }
 }

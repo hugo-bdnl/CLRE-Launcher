@@ -3,7 +3,9 @@
 
 use std::collections::HashSet;
 use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS};
+use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+};
 
 /// Noms d'exécutables en cours (en minuscules, ex. « valorant.exe »).
 pub fn running_names() -> HashSet<String> {
@@ -19,7 +21,11 @@ pub fn running_names() -> HashSet<String> {
         entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
         let mut ok = Process32FirstW(snap, &mut entry) != 0;
         while ok {
-            let len = entry.szExeFile.iter().position(|&c| c == 0).unwrap_or(entry.szExeFile.len());
+            let len = entry
+                .szExeFile
+                .iter()
+                .position(|&c| c == 0)
+                .unwrap_or(entry.szExeFile.len());
             names.insert(String::from_utf16_lossy(&entry.szExeFile[..len]).to_lowercase());
             ok = Process32NextW(snap, &mut entry) != 0;
         }
@@ -32,7 +38,12 @@ pub fn running_names() -> HashSet<String> {
 mod tests {
     #[test]
     fn voit_son_propre_processus() {
-        let me = std::env::current_exe().unwrap().file_name().unwrap().to_string_lossy().to_lowercase();
+        let me = std::env::current_exe()
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .to_lowercase();
         assert!(super::running_names().contains(&me));
     }
 }

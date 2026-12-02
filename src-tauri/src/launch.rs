@@ -18,11 +18,19 @@ fn open(uri: &str) -> Res {
 }
 
 fn search(site: &str, name: &str) -> Res {
-    open(&format!("{site}{}", utf8_percent_encode(name, NON_ALPHANUMERIC)))
+    open(&format!(
+        "{site}{}",
+        utf8_percent_encode(name, NON_ALPHANUMERIC)
+    ))
 }
 
 fn spawn(exe: &Path, args: &[String]) -> Res {
-    Command::new(exe).args(args).creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).spawn().map(drop).map_err(|e| format!("Lancement impossible : {e}"))
+    Command::new(exe)
+        .args(args)
+        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+        .spawn()
+        .map(drop)
+        .map_err(|e| format!("Lancement impossible : {e}"))
 }
 
 pub fn run(g: &Game, kind: &str, extra: Option<&str>) -> Res {
@@ -40,24 +48,44 @@ pub fn run(g: &Game, kind: &str, extra: Option<&str>) -> Res {
         ("ubisoft", "store") => search("https://store.ubisoft.com/fr/search?q=", &g.name),
         ("ubisoft", _) => open(&format!("uplay://launch/{}/0", enc(platform_id))),
         ("ea", "store") => search("https://www.ea.com/fr-fr/games/library?q=", &g.name),
-        ("ea", _) => open(&format!("origin2://game/launch?offerIds={}", enc(platform_id))),
+        ("ea", _) => open(&format!(
+            "origin2://game/launch?offerIds={}",
+            enc(platform_id)
+        )),
         ("xbox", "store") => match &g.store_id {
             Some(id) => open(&format!("ms-windows-store://pdp/?productid={}", enc(id))),
-            None => open(&format!("ms-windows-store://search/?query={}", enc(&g.name))),
+            None => open(&format!(
+                "ms-windows-store://search/?query={}",
+                enc(&g.name)
+            )),
         },
         ("xbox", "play") => match &g.aumid {
-            Some(aumid) => spawn(Path::new("explorer.exe"), &[format!(r"shell:AppsFolder\{aumid}")]),
+            Some(aumid) => spawn(
+                Path::new("explorer.exe"),
+                &[format!(r"shell:AppsFolder\{aumid}")],
+            ),
             None => open("xbox://"),
         },
         ("xbox", _) => open("xbox://"),
-        ("battlenet", "play") if g.bnet_exe.is_some() && g.bnet_code.is_some() => {
-            spawn(g.bnet_exe.as_deref().unwrap_or(Path::new("")), &[format!("--exec=launch {}", g.bnet_code.as_deref().unwrap_or(""))])
-        }
+        ("battlenet", "play") if g.bnet_exe.is_some() && g.bnet_code.is_some() => spawn(
+            g.bnet_exe.as_deref().unwrap_or(Path::new("")),
+            &[format!(
+                "--exec=launch {}",
+                g.bnet_code.as_deref().unwrap_or("")
+            )],
+        ),
         ("battlenet", "store") => search("https://shop.battle.net/fr-fr/search?q=", &g.name),
-        ("battlenet", _) => open(&format!("battlenet://{}", g.bnet_code.as_deref().unwrap_or(""))),
-        ("riot", "play" | "install") if g.riot_client.is_some() => {
-            spawn(g.riot_client.as_deref().unwrap_or(Path::new("")), &[format!("--launch-product={platform_id}"), "--launch-patchline=live".into()])
-        }
+        ("battlenet", _) => open(&format!(
+            "battlenet://{}",
+            g.bnet_code.as_deref().unwrap_or("")
+        )),
+        ("riot", "play" | "install") if g.riot_client.is_some() => spawn(
+            g.riot_client.as_deref().unwrap_or(Path::new("")),
+            &[
+                format!("--launch-product={platform_id}"),
+                "--launch-patchline=live".into(),
+            ],
+        ),
         ("riot", _) => open("https://www.riotgames.com/fr"),
         ("amazon", "store") => search("https://gaming.amazon.com/search?q=", &g.name),
         ("amazon", "play") => open(&format!("amazon-games://play/{}", enc(platform_id))),
@@ -74,7 +102,10 @@ fn steam(id: u32, kind: &str, extra: Option<&str>) -> Res {
     let uri = match kind {
         // Avec des arguments, Steam les transmet via steam://run/<id>//<args>/
         "play" => match extra.filter(|a| !a.trim().is_empty()) {
-            Some(args) => format!("steam://run/{id}//{}/", utf8_percent_encode(args, NON_ALPHANUMERIC)),
+            Some(args) => format!(
+                "steam://run/{id}//{}/",
+                utf8_percent_encode(args, NON_ALPHANUMERIC)
+            ),
             None => format!("steam://rungameid/{id}"),
         },
         "install" => format!("steam://install/{id}"),
@@ -117,10 +148,29 @@ pub fn split_args(line: &str) -> Vec<String> {
 /// Démarre l'exécutable d'un jeu : .exe directement, .lnk / .url comme un double-clic,
 /// .bat / .cmd via cmd.exe (sans caractère qui permettrait d'enchaîner une autre commande).
 fn launch_exe(g: &Game, extra: Option<&str>) -> Res {
-    let exe = g.exe.as_deref().filter(|e| e.is_absolute() && e.exists()).ok_or("Exécutable introuvable")?;
-    let line = format!("{} {}", g.args.as_deref().unwrap_or(""), extra.unwrap_or("")).trim().to_string();
-    let ext = exe.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
-    let dir = g.working_dir.as_deref().filter(|d| d.is_dir()).or_else(|| exe.parent()).unwrap_or(Path::new("."));
+    let exe = g
+        .exe
+        .as_deref()
+        .filter(|e| e.is_absolute() && e.exists())
+        .ok_or("Exécutable introuvable")?;
+    let line = format!(
+        "{} {}",
+        g.args.as_deref().unwrap_or(""),
+        extra.unwrap_or("")
+    )
+    .trim()
+    .to_string();
+    let ext = exe
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_lowercase();
+    let dir = g
+        .working_dir
+        .as_deref()
+        .filter(|d| d.is_dir())
+        .or_else(|| exe.parent())
+        .unwrap_or(Path::new("."));
     match ext.as_str() {
         "lnk" | "url" => open(&exe.to_string_lossy()),
         "bat" | "cmd" => {
@@ -136,7 +186,13 @@ fn launch_exe(g: &Game, extra: Option<&str>) -> Res {
                 .map(drop)
                 .map_err(|e| format!("Lancement impossible : {e}"))
         }
-        "exe" => Command::new(exe).args(split_args(&line)).current_dir(dir).creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP).spawn().map(drop).map_err(|e| format!("Lancement impossible : {e}")),
+        "exe" => Command::new(exe)
+            .args(split_args(&line))
+            .current_dir(dir)
+            .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+            .spawn()
+            .map(drop)
+            .map_err(|e| format!("Lancement impossible : {e}")),
         _ => Err("Ce type de fichier ne se lance pas".into()),
     }
 }
@@ -147,7 +203,10 @@ mod tests {
 
     #[test]
     fn decoupe_les_arguments_entre_guillemets() {
-        assert_eq!(split_args(r#"-windowed "C:\Mon dossier\cfg.ini"  -x"#), vec!["-windowed", r"C:\Mon dossier\cfg.ini", "-x"]);
+        assert_eq!(
+            split_args(r#"-windowed "C:\Mon dossier\cfg.ini"  -x"#),
+            vec!["-windowed", r"C:\Mon dossier\cfg.ini", "-x"]
+        );
         assert_eq!(split_args("  "), Vec::<String>::new());
     }
 }

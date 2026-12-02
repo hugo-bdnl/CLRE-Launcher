@@ -7,7 +7,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 fn program_data() -> PathBuf {
-    std::env::var_os("ProgramData").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
+    std::env::var_os("ProgramData")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(r"C:\ProgramData"))
 }
 
 fn get<'a>(v: &'a Values, key: &str) -> Option<&'a str> {
@@ -56,11 +58,18 @@ pub fn ubisoft() -> Vec<Game> {
 /// EA ne dit pas où le jeu est installé : l'EA app le lance ou propose de l'installer.
 pub fn ea() -> Vec<Game> {
     let root = program_data().join(r"EA Desktop\InstallData");
-    let Ok(dirs) = std::fs::read_dir(&root) else { return Vec::new() };
+    let Ok(dirs) = std::fs::read_dir(&root) else {
+        return Vec::new();
+    };
     dirs.flatten()
         .filter(|d| d.path().is_dir())
         .filter_map(|d| {
-            let offer = std::fs::read_dir(d.path()).ok()?.flatten().find_map(|f| f.file_name().to_string_lossy().strip_prefix("base-").map(String::from))?;
+            let offer = std::fs::read_dir(d.path()).ok()?.flatten().find_map(|f| {
+                f.file_name()
+                    .to_string_lossy()
+                    .strip_prefix("base-")
+                    .map(String::from)
+            })?;
             let mut g = Game::new("ea", offer, split_camel(&d.file_name().to_string_lossy()));
             g.managed = true;
             Some(g)
@@ -84,31 +93,64 @@ fn split_camel(s: &str) -> String {
 
 // ---------- Battle.net ----------
 const BNET_CODES: [(&str, &str); 23] = [
-    ("wow", "WoW"), ("wow_classic", "WoWC"), ("pro", "Pro"), ("fenris", "Fen"), ("osi", "OSI"), ("hs_beta", "WTCG"), ("s2", "S2"), ("s1", "S1"),
-    ("heroes", "Hero"), ("d3", "D3"), ("odin", "ODIN"), ("w3", "W3"), ("wlby", "WLBY"), ("zeus", "ZEUS"), ("viper", "VIPR"), ("lazarus", "LAZR"),
-    ("fore", "FORE"), ("auks", "AUKS"), ("rtro", "RTRO"), ("anbs", "ANBS"), ("gryphon", "GRY"), ("spot", "SPOT"), ("aqua", "AQUA"),
+    ("wow", "WoW"),
+    ("wow_classic", "WoWC"),
+    ("pro", "Pro"),
+    ("fenris", "Fen"),
+    ("osi", "OSI"),
+    ("hs_beta", "WTCG"),
+    ("s2", "S2"),
+    ("s1", "S1"),
+    ("heroes", "Hero"),
+    ("d3", "D3"),
+    ("odin", "ODIN"),
+    ("w3", "W3"),
+    ("wlby", "WLBY"),
+    ("zeus", "ZEUS"),
+    ("viper", "VIPR"),
+    ("lazarus", "LAZR"),
+    ("fore", "FORE"),
+    ("auks", "AUKS"),
+    ("rtro", "RTRO"),
+    ("anbs", "ANBS"),
+    ("gryphon", "GRY"),
+    ("spot", "SPOT"),
+    ("aqua", "AQUA"),
 ];
 
 fn arg_after<'a>(s: &'a str, flag: &str) -> Option<&'a str> {
     let rest = &s[s.find(flag)? + flag.len()..];
-    let end = rest.find(|c: char| c.is_whitespace() || c == '"').unwrap_or(rest.len());
+    let end = rest
+        .find(|c: char| c.is_whitespace() || c == '"')
+        .unwrap_or(rest.len());
     Some(&rest[..end]).filter(|x| !x.is_empty())
 }
 
 pub fn battlenet(entries: &[Values]) -> Vec<Game> {
     let uninstall = |e: &Values| get(e, "UninstallString").unwrap_or("").to_string();
     let is_client = |e: &Values| uninstall(e).to_lowercase().contains("--uid=battle.net");
-    let client = entries.iter().find(|e| is_client(e)).and_then(|e| get(e, "InstallLocation")).map(|d| Path::new(d).join("Battle.net.exe")).filter(|p| p.exists());
+    let client = entries
+        .iter()
+        .find(|e| is_client(e))
+        .and_then(|e| get(e, "InstallLocation"))
+        .map(|d| Path::new(d).join("Battle.net.exe"))
+        .filter(|p| p.exists());
     entries
         .iter()
         .filter(|e| uninstall(e).contains("Blizzard Uninstaller") && !is_client(e))
         .filter_map(|e| {
             let name = get(e, "DisplayName")?;
             let cmd = uninstall(e);
-            let uid = arg_after(&cmd, "--uid=").map(str::to_lowercase).unwrap_or_else(|| name.to_string());
+            let uid = arg_after(&cmd, "--uid=")
+                .map(str::to_lowercase)
+                .unwrap_or_else(|| name.to_string());
             let base = uid.split('_').next().unwrap_or("");
-            let code = BNET_CODES.iter().find(|(k, _)| *k == uid || *k == base).map(|(_, c)| c.to_string());
-            let mut g = Game::new("battlenet", uid.clone(), name).with_dir(get(e, "InstallLocation").map(PathBuf::from));
+            let code = BNET_CODES
+                .iter()
+                .find(|(k, _)| *k == uid || *k == base)
+                .map(|(_, c)| c.to_string());
+            let mut g = Game::new("battlenet", uid.clone(), name)
+                .with_dir(get(e, "InstallLocation").map(PathBuf::from));
             g.bnet_code = code;
             g.bnet_exe = client.clone();
             Some(g)
@@ -123,31 +165,58 @@ pub fn amazon(entries: &[Values]) -> Vec<Game> {
         .filter(|e| get(e, "UninstallString").is_some_and(|u| u.contains("Amazon Game Remover")))
         .filter_map(|e| {
             let name = get(e, "DisplayName")?;
-            let id = get(e, "UninstallString").and_then(|u| arg_after(u, "-p ")).unwrap_or(name);
-            Some(Game::new("amazon", id, name).with_dir(get(e, "InstallLocation").map(PathBuf::from)))
+            let id = get(e, "UninstallString")
+                .and_then(|u| arg_after(u, "-p "))
+                .unwrap_or(name);
+            Some(
+                Game::new("amazon", id, name)
+                    .with_dir(get(e, "InstallLocation").map(PathBuf::from)),
+            )
         })
         .collect()
 }
 
 // ---------- Riot ----------
 const RIOT: [(&str, &str, &[&str]); 4] = [
-    ("league_of_legends", "League of Legends", &["leagueclient.exe", "league of legends.exe"]),
-    ("valorant", "VALORANT", &["valorant-win64-shipping.exe", "valorant.exe"]),
+    (
+        "league_of_legends",
+        "League of Legends",
+        &["leagueclient.exe", "league of legends.exe"],
+    ),
+    (
+        "valorant",
+        "VALORANT",
+        &["valorant-win64-shipping.exe", "valorant.exe"],
+    ),
     ("bacon", "Legends of Runeterra", &["lor.exe"]),
     ("lion", "2XKO", &["2xko.exe", "2xko-win64-shipping.exe"]),
 ];
 
 pub fn riot() -> Vec<Game> {
     let base = program_data().join("Riot Games");
-    let installs: serde_json::Value = std::fs::read(base.join("RiotClientInstalls.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let client = ["rc_default", "rc_live"].iter().filter_map(|k| installs[*k].as_str()).map(PathBuf::from)
-        .chain([PathBuf::from(r"C:\Riot Games\Riot Client\RiotClientServices.exe")])
+    let installs: serde_json::Value = std::fs::read(base.join("RiotClientInstalls.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
+    let client = ["rc_default", "rc_live"]
+        .iter()
+        .filter_map(|k| installs[*k].as_str())
+        .map(PathBuf::from)
+        .chain([PathBuf::from(
+            r"C:\Riot Games\Riot Client\RiotClientServices.exe",
+        )])
         .find(|p| p.exists());
     RIOT.iter()
         .filter_map(|(id, name, procs)| {
-            let yaml = base.join("Metadata").join(format!("{id}.live")).join(format!("{id}.live.product_settings.yaml"));
+            let yaml = base
+                .join("Metadata")
+                .join(format!("{id}.live"))
+                .join(format!("{id}.live.product_settings.yaml"));
             let text = std::fs::read_to_string(yaml).ok()?; // absent : pas installé
-            let dir = text.lines().find_map(|l| l.trim().strip_prefix("product_install_full_path:")).map(|v| PathBuf::from(v.trim().trim_matches('"').replace('/', "\\")));
+            let dir = text
+                .lines()
+                .find_map(|l| l.trim().strip_prefix("product_install_full_path:"))
+                .map(|v| PathBuf::from(v.trim().trim_matches('"').replace('/', "\\")));
             let mut g = Game::new("riot", *id, *name).with_dir(dir);
             // Le dossier peut rester après une désinstallation : il faut aussi le client Riot
             g.installed = g.installed && client.is_some();

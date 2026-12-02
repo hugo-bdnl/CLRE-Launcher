@@ -34,14 +34,25 @@ pub struct Sessions {
 }
 
 pub fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 impl Sessions {
     pub fn load(dir: &Path) -> Self {
         let file = dir.join("sessions.json");
-        let list = std::fs::read(&file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Self { file, list, open: HashMap::new(), saved_at: None }
+        let list = std::fs::read(&file)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default();
+        Self {
+            file,
+            list,
+            open: HashMap::new(),
+            saved_at: None,
+        }
     }
 
     /// Appelé à chaque relevé avec les jeux en cours (clé, nom).
@@ -52,13 +63,23 @@ impl Sessions {
             match self.open.get(key) {
                 Some(&i) => self.list[i].end = t,
                 None => {
-                    self.list.push(Session { key: key.clone(), name: name.clone(), start: t, end: t });
+                    self.list.push(Session {
+                        key: key.clone(),
+                        name: name.clone(),
+                        start: t,
+                        end: t,
+                    });
                     self.open.insert(key.clone(), self.list.len() - 1);
                     changed = true;
                 }
             }
         }
-        let stopped: Vec<String> = self.open.keys().filter(|k| !running.iter().any(|(r, _)| r == *k)).cloned().collect();
+        let stopped: Vec<String> = self
+            .open
+            .keys()
+            .filter(|k| !running.iter().any(|(r, _)| r == *k))
+            .cloned()
+            .collect();
         for key in stopped {
             if let Some(i) = self.open.remove(&key) {
                 self.list[i].end = t;
@@ -68,7 +89,10 @@ impl Sessions {
         if changed {
             self.drop_short();
         }
-        let due = !self.open.is_empty() && self.saved_at.is_none_or(|s| s.elapsed().as_secs() >= SAVE_EVERY_SECS);
+        let due = !self.open.is_empty()
+            && self
+                .saved_at
+                .is_none_or(|s| s.elapsed().as_secs() >= SAVE_EVERY_SECS);
         if changed || due {
             self.save();
         }
@@ -121,8 +145,18 @@ mod tests {
     fn ignore_les_sessions_trop_courtes_et_garde_les_longues() {
         let dir = std::env::temp_dir().join(format!("clre-sessions-{}", std::process::id()));
         let mut s = Sessions::load(&dir);
-        s.list.push(Session { key: "a".into(), name: "A".into(), start: 0, end: 30 });
-        s.list.push(Session { key: "b".into(), name: "B".into(), start: 0, end: 600 });
+        s.list.push(Session {
+            key: "a".into(),
+            name: "A".into(),
+            start: 0,
+            end: 30,
+        });
+        s.list.push(Session {
+            key: "b".into(),
+            name: "B".into(),
+            start: 0,
+            end: 600,
+        });
         s.tick(&[("c".into(), "C".into())]); // une session s'ouvre : nettoyage
         let totals = s.totals();
         assert!(!totals.contains_key("a"));

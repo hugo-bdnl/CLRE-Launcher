@@ -14,7 +14,10 @@ pub enum Kv {
 impl Kv {
     pub fn get(&self, keys: &[&str]) -> Option<&Kv> {
         keys.iter().try_fold(self, |cur, k| match cur {
-            Kv::Obj(items) => items.iter().find(|(n, _)| n.eq_ignore_ascii_case(k)).map(|(_, v)| v),
+            Kv::Obj(items) => items
+                .iter()
+                .find(|(n, _)| n.eq_ignore_ascii_case(k))
+                .map(|(_, v)| v),
             _ => None,
         })
     }
@@ -52,11 +55,16 @@ struct Reader<'a> {
 
 impl Reader<'_> {
     fn u32_at(&self, p: usize) -> Option<u32> {
-        self.buf.get(p..p + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+        self.buf
+            .get(p..p + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
     fn cstr(&self, p: usize) -> Option<(String, usize)> {
         let end = p + self.buf.get(p..)?.iter().position(|&b| b == 0)?;
-        Some((String::from_utf8_lossy(&self.buf[p..end]).into_owned(), end + 1))
+        Some((
+            String::from_utf8_lossy(&self.buf[p..end]).into_owned(),
+            end + 1,
+        ))
     }
     fn key(&self, p: usize) -> Option<(String, usize)> {
         match &self.strings {
@@ -114,7 +122,9 @@ impl Reader<'_> {
 
 /// Section `common` de chaque jeu de `wanted`. Un fichier abîmé renvoie ce qui a pu être lu.
 pub fn read_common(path: &Path, wanted: &HashSet<u32>) -> HashMap<u32, Kv> {
-    let Ok(buf) = std::fs::read(path) else { return HashMap::new() };
+    let Ok(buf) = std::fs::read(path) else {
+        return HashMap::new();
+    };
     parse_common(&buf, wanted)
 }
 
@@ -128,7 +138,13 @@ fn parse_common(buf: &[u8], wanted: &HashSet<u32>) -> HashMap<u32, Kv> {
     }
     let mut off = 8;
     if magic == MAGIC_V29 {
-        let Some(table_off) = buf.get(8..16).and_then(|b| b.try_into().ok()).map(u64::from_le_bytes) else { return out };
+        let Some(table_off) = buf
+            .get(8..16)
+            .and_then(|b| b.try_into().ok())
+            .map(u64::from_le_bytes)
+        else {
+            return out;
+        };
         r.strings = read_string_table(buf, table_off as usize);
         if r.strings.is_none() {
             return out;
@@ -136,7 +152,9 @@ fn parse_common(buf: &[u8], wanted: &HashSet<u32>) -> HashMap<u32, Kv> {
         off = 16;
     }
     while off + 8 <= buf.len() {
-        let (Some(appid), Some(size)) = (r.u32_at(off), r.u32_at(off + 4)) else { break };
+        let (Some(appid), Some(size)) = (r.u32_at(off), r.u32_at(off + 4)) else {
+            break;
+        };
         if appid == 0 {
             break;
         }

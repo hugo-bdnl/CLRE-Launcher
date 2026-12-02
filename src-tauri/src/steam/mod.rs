@@ -20,7 +20,10 @@ pub fn find_steam_path() -> Option<PathBuf> {
         .map(PathBuf::from);
     from_reg
         .into_iter()
-        .chain([PathBuf::from(r"C:\Program Files (x86)\Steam"), PathBuf::from(r"C:\Program Files\Steam")])
+        .chain([
+            PathBuf::from(r"C:\Program Files (x86)\Steam"),
+            PathBuf::from(r"C:\Program Files\Steam"),
+        ])
         .find(|p| p.join("steamapps").is_dir())
 }
 

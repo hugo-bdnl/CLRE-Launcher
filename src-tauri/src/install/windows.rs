@@ -4,9 +4,13 @@
 use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, LocalFree};
-use windows_sys::Win32::Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB};
+use windows_sys::Win32::Security::Cryptography::{
+    CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB,
+};
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject, INFINITE};
-use windows_sys::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
+use windows_sys::Win32::UI::Shell::{
+    ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+};
 
 /// Code renvoyé quand l'utilisateur refuse l'autorisation administrateur
 pub const ELEVATION_CANCELLED: i32 = 1223;
@@ -26,15 +30,37 @@ pub fn unprotect(data: &[u8]) -> Option<Vec<u8>> {
 }
 
 fn crypt(data: &[u8], encrypt: bool) -> Option<Vec<u8>> {
-    let input = CRYPT_INTEGER_BLOB { cbData: u32::try_from(data.len()).ok()?, pbData: data.as_ptr() as *mut u8 };
-    let mut output = CRYPT_INTEGER_BLOB { cbData: 0, pbData: std::ptr::null_mut() };
+    let input = CRYPT_INTEGER_BLOB {
+        cbData: u32::try_from(data.len()).ok()?,
+        pbData: data.as_ptr() as *mut u8,
+    };
+    let mut output = CRYPT_INTEGER_BLOB {
+        cbData: 0,
+        pbData: std::ptr::null_mut(),
+    };
     // SAFETY : tampons d'entrée valides pendant l'appel ; la sortie allouée par Windows est copiée
     // puis libérée avec LocalFree, comme l'exige l'API.
     unsafe {
         let ok = if encrypt {
-            CryptProtectData(&input, std::ptr::null(), std::ptr::null(), std::ptr::null(), std::ptr::null(), 0, &mut output)
+            CryptProtectData(
+                &input,
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                &mut output,
+            )
         } else {
-            CryptUnprotectData(&input, std::ptr::null_mut(), std::ptr::null(), std::ptr::null(), std::ptr::null(), 0, &mut output)
+            CryptUnprotectData(
+                &input,
+                std::ptr::null_mut(),
+                std::ptr::null(),
+                std::ptr::null(),
+                std::ptr::null(),
+                0,
+                &mut output,
+            )
         };
         if ok == 0 || output.pbData.is_null() {
             return None;
@@ -63,7 +89,11 @@ pub fn run_elevated(exe: &Path, params: &str, dir: Option<&Path>) -> i32 {
         info.nShow = SW_HIDE;
         if ShellExecuteExW(&mut info) == 0 {
             let err = GetLastError();
-            return if err == ELEVATION_CANCELLED as u32 { ELEVATION_CANCELLED } else { -1 };
+            return if err == ELEVATION_CANCELLED as u32 {
+                ELEVATION_CANCELLED
+            } else {
+                -1
+            };
         }
         if info.hProcess.is_null() {
             return 0;
