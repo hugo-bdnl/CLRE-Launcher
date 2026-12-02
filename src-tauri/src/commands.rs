@@ -28,23 +28,37 @@ pub async fn game_action(
     if !["play", "install", "uninstall", "store", "details"].contains(&kind.as_str()) {
         return Err("Action inconnue".into());
     }
-    tauri::async_runtime::spawn_blocking(move || {
-        let st = app.state::<AppState>();
-        let Some(g) = st.game(&key) else {
-            return json!({ "error": "Jeu inconnu : relance une synchronisation" });
-        };
-        let result = crate::install_commands::direct_action(&app, &g, &kind).unwrap_or_else(|| {
-            launch::run(&g, &kind, extra.as_deref()).map(|_| json!({ "ok": true }))
-        });
-        result.unwrap_or_else(|e| {
-            if kind == "play" {
-                let _ = app.emit("toast", format!("Impossible de lancer {} : {e}", g.name));
-            }
-            json!({ "error": e })
-        })
+    tauri::async_runtime::spawn_blocking(move || do_action(&app, &key, &kind, extra))
+        .await
+        .map_err(|e| e.to_string())
+}
+
+/// Action sur un jeu, depuis la page ou depuis un raccourci du Bureau (`--play=<clé>`).
+pub fn do_action(app: &AppHandle, key: &str, kind: &str, extra: Option<String>) -> Value {
+    let st = app.state::<AppState>();
+    let Some(g) = st.game(key) else {
+        return json!({ "error": "Jeu inconnu : relance une synchronisation" });
+    };
+    // Options de lancement : applis à fermer / ouvrir avant de jouer, arguments en plus
+    let extra = if kind == "play" {
+        let args = crate::pages::manage::before_launch(&st, key);
+        Some(
+            format!("{args} {}", extra.unwrap_or_default())
+                .trim()
+                .to_string(),
+        )
+        .filter(|a| !a.is_empty())
+    } else {
+        extra
+    };
+    let result = crate::install_commands::direct_action(app, &g, kind)
+        .unwrap_or_else(|| launch::run(&g, kind, extra.as_deref()).map(|_| json!({ "ok": true })));
+    result.unwrap_or_else(|e| {
+        if kind == "play" {
+            let _ = app.emit("toast", format!("Impossible de lancer {} : {e}", g.name));
+        }
+        json!({ "error": e })
     })
-    .await
-    .map_err(|e| e.to_string())
 }
 
 #[tauri::command]

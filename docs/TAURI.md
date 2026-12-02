@@ -19,13 +19,18 @@ Windows pour les autres), sans lancer aucun programme externe.
 
 | | Electron 2.0 | Tauri (prototype) |
 |---|---|---|
-| Exécutable | 114 Mo | 5,9 Mo |
-| Fenêtre ouverte | ~645 Mo, 6 processus | ~400 Mo, 7 processus (dont 6 WebView2) |
-| Dans la barre des tâches | ~645 Mo (fenêtre seulement cachée) | **13 Mo, 1 processus** |
-| Lecture de la bibliothèque Steam | — | 22 ms |
-| Lecture des autres plateformes | — | 70 ms (sans PowerShell) |
+| Exécutable | 114 Mo | 6,8 Mo |
+| Fenêtre ouverte (accueil) | ~645 Mo, 6 processus | ~395 Mo, 6 processus (dont 5 WebView2) |
+| Pic en parcourant toutes les pages | — | ~650 Mo (version debug) |
+| Dans la barre des tâches, démarré caché | ~645 Mo (fenêtre seulement cachée) | **14 Mo, 1 processus** (17 Mo après lecture de la bibliothèque) |
+| Dans la barre des tâches, après fermeture de la fenêtre | — | 35 Mo, 1 processus (WebView2 garde ses DLL chargées) |
+| CPU dans la barre des tâches | — | < 1 s sur 2 min |
+| Lecture de la bibliothèque Steam | — | 23 ms (+ 6 à 67 ms pour les succès) |
+| Lecture des autres plateformes | — | 70 à 130 ms (sans PowerShell) |
+| Pages secondaires | — | < 1 ms à 250 ms au premier affichage (réseau), < 11 ms ensuite |
 
-Mémoire « working set » relevée avec `tasklist`, version optimisée (`--release`).
+Mémoire « working set » relevée avec `tasklist`, version optimisée (`--release`) sauf mention.
+Temps des pages : `cargo test --release -- --ignored --nocapture perf_pages` (src-tauri/src/bench.rs).
 
 ## Lancer
 
@@ -64,8 +69,13 @@ souhaits, promos et jeux gratuits Epic), story récap avec export vidéo, statut
 - [x] Epic, GOG, Ubisoft, EA, Xbox, Battle.net, Riot, Amazon, itch.io, jeux ajoutés à la main (lecture)
 - [x] Lancement par plateforme, doublons Steam / éditeur masqués, visuels (cache + recherche en ligne)
 - [x] Jeux en cours hors Steam (liste des processus via l'API Windows, sans `tasklist`) et temps de jeu mesuré (sessions.json)
-- [ ] Ajouter / retirer un jeu à la main depuis l'interface (sélecteur de fichier)
-- [ ] Succès, captures, actualités, sessions, journal, stockage, téléchargements
+- [x] Gestion des jeux : ajouter / retirer un jeu à la main, options de lancement (arguments, applis à ouvrir ou
+      fermer avant), jaquette perso, raccourci Bureau (`--play=<clé>`, instance unique qui reçoit la demande)
+- [x] Historique : sessions, journal (sessions + succès + captures), récap, stockage par disque
+- [x] Fiche Steam : succès lus en local (appcache/stats, sans clé) avec % mondiaux, actualités (+ accueil),
+      captures F12, mods Workshop ; Web API avec clé si le jeu n'a jamais été lancé sur ce PC
+- [x] Fiche enrichie : page magasin (description, trailers, captures, config requise), config du PC lue dans
+      le registre (sans PowerShell), durée HowLongToBeat, vitrine des succès rares (rarity.json, 7 jours)
 - [x] Installation GOG / Epic sans leur launcher : connexion (fenêtre privée ou code collé), file avec pause /
       reprise / annulation, installateur GOG en silencieux avec une seule autorisation Windows (le launcher se
       relance lui-même en administrateur, sans PowerShell), Epic via Legendary (téléchargé et vérifié par SHA-256),

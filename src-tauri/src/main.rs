@@ -3,12 +3,16 @@
 //! des tâches, il ne reste que ce petit processus (quelques Mo) qui surveille les jeux lancés.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(test)]
+mod bench;
 mod commands;
 mod game;
 mod install;
 mod install_commands;
 mod launch;
 mod library;
+mod page_commands;
+mod pages;
 mod platforms;
 mod prefs;
 mod processes;
@@ -30,8 +34,18 @@ fn main() {
     if let Some(code) = install::elevated::run_from_args() {
         std::process::exit(code);
     }
-    let start_hidden = std::env::args().any(|a| a == "--hidden");
+    let args: Vec<String> = std::env::args().collect();
+    // Lancé par un raccourci de jeu : on démarre dans la barre des tâches et on lance le jeu
+    let play = pages::manage::play_arg(&args);
+    let start_hidden = play.is_some() || args.iter().any(|a| a == "--hidden");
     let app = tauri::Builder::default()
+        // Une seule instance : un second lancement (raccourci, double-clic) passe la main à la première
+        .plugin(tauri_plugin_single_instance::init(
+            |app, argv, _cwd| match pages::manage::play_arg(&argv) {
+                Some(key) => play_from_shortcut(app.clone(), key),
+                None => window::show_main(app),
+            },
+        ))
         .plugin(tauri_plugin_dialog::init())
         .manage(state::AppState::new())
         .register_uri_scheme_protocol("steamart", |ctx, req| {
@@ -77,12 +91,40 @@ fn main() {
             install_commands::epic_cancel,
             install_commands::epic_pick_dir,
             install_commands::epic_install_egl,
+            page_commands::sessions,
+            page_commands::journal,
+            page_commands::disks,
+            page_commands::screenshots,
+            page_commands::screenshots_all,
+            page_commands::open_screenshot,
+            page_commands::news,
+            page_commands::news_home,
+            page_commands::achievements,
+            page_commands::workshop,
+            page_commands::open_mod,
+            page_commands::showcase,
+            page_commands::store_details,
+            page_commands::pc_specs,
+            page_commands::howlong,
+            page_commands::pick_exe,
+            page_commands::pick_image,
+            page_commands::pick_folder,
+            page_commands::add_custom,
+            page_commands::remove_custom,
+            page_commands::get_launch_opts,
+            page_commands::set_launch_opts,
+            page_commands::set_cover,
+            page_commands::reset_cover,
+            page_commands::create_shortcut,
         ])
         .setup(move |app| {
             build_tray(app.handle())?;
             running::spawn_watcher(app.handle().clone());
             if !start_hidden {
                 window::show_main(app.handle());
+            }
+            if let Some(key) = play.clone() {
+                play_from_shortcut(app.handle().clone(), key);
             }
             Ok(())
         })
@@ -96,6 +138,21 @@ fn main() {
         } = event
         {
             api.prevent_exit();
+        }
+    });
+}
+
+/// Lance un jeu demandé par un raccourci du Bureau (la bibliothèque est lue si besoin).
+fn play_from_shortcut(app: tauri::AppHandle, key: String) {
+    std::thread::spawn(move || {
+        if app.state::<state::AppState>().game(&key).is_none() {
+            if let Err(e) = library::build(&app) {
+                eprintln!("Raccourci : {e}");
+            }
+        }
+        let r = commands::do_action(&app, &key, "play", None);
+        if let Some(e) = r["error"].as_str() {
+            eprintln!("Raccourci {key} : {e}");
         }
     });
 }
@@ -144,7 +201,12 @@ fn respond(body: Option<(Vec<u8>, &'static str)>) -> Response<Cow<'static, [u8]>
 fn serve_steam_art(app: &tauri::AppHandle, req: &Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
     let st = app.state::<state::AppState>();
     let steam_path = st.steam_path();
-    let file = steam::art::resolve(req.uri().path(), steam_path.as_deref());
+    let allowed = steam::art::allowed_dirs(
+        steam_path.as_deref(),
+        st.steam_account().as_deref(),
+        &st.data_dir,
+    );
+    let file = steam::art::resolve(req.uri().path(), &allowed);
     respond(file.and_then(|(path, mime)| std::fs::read(path).ok().map(|b| (b, mime))))
 }
 

@@ -112,7 +112,7 @@ pub fn custom(list: &Value) -> Vec<Game> {
             g.custom_cover = c["cover"]
                 .as_str()
                 .filter(|s| !s.is_empty())
-                .map(String::from);
+                .map(crate::steam::art::from_legacy);
             Some(g.with_exe(exe))
         })
         .collect()

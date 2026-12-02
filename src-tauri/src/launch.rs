@@ -145,6 +145,16 @@ pub fn split_args(line: &str) -> Vec<String> {
     out
 }
 
+/// Démarre un programme choisi par l'utilisateur (appli à ouvrir avant un jeu).
+pub fn start_program(exe: &Path) -> Res {
+    let g = Game {
+        name: exe.to_string_lossy().to_string(),
+        exe: Some(exe.to_path_buf()),
+        ..Game::default()
+    };
+    launch_exe(&g, None)
+}
+
 /// Démarre l'exécutable d'un jeu : .exe directement, .lnk / .url comme un double-clic,
 /// .bat / .cmd via cmd.exe (sans caractère qui permettrait d'enchaîner une autre commande).
 fn launch_exe(g: &Game, extra: Option<&str>) -> Res {

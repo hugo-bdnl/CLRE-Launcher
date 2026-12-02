@@ -20,7 +20,9 @@ flate2 = "1"
 ureq = { version = "3", features = ["json"] }
 sha2 = "0.10"
 tauri-plugin-dialog = "2"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_System_Registry"] }
+tauri-plugin-single-instance = "2"
+mslnk = "0.1"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_Security_Cryptography", "Win32_System_Threading", "Win32_UI_Shell", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_SystemInformation"] }
 
 [profile.release]
 # Exe le plus petit possible : la vitesse d'exécution n'est pas le facteur limitant ici

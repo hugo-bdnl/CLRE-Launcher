@@ -2,7 +2,9 @@
 
 pub mod appinfo;
 pub mod art;
+pub mod binkv;
 pub mod library;
+pub mod stats;
 pub mod vdf;
 
 use std::path::PathBuf;

@@ -126,6 +126,10 @@ impl Sessions {
         }
     }
 
+    pub fn list(&self) -> &[Session] {
+        &self.list
+    }
+
     pub fn totals(&self) -> HashMap<String, Total> {
         let mut out: HashMap<String, Total> = HashMap::new();
         for s in &self.list {

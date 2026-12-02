@@ -58,6 +58,9 @@ pub struct Game {
     pub favorite: bool,
     pub hidden: bool,
     pub art: Art,
+    /// Succès Steam débloqués / total (lus en local)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ach: Option<crate::steam::stats::Summary>,
 
     // ---------- Propre à une plateforme ----------
     #[serde(skip_serializing_if = "Option::is_none")]

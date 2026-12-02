@@ -19,6 +19,8 @@ pub struct AppState {
     steam_path: Mutex<Option<PathBuf>>,
     games: Mutex<HashMap<String, Game>>,
     running: Mutex<Vec<String>>,
+    /// Compte Steam affiché : (numéro de compte court, SteamID64)
+    steam_user: Mutex<Option<(String, String)>>,
     /// Une recherche de visuels en ligne à la fois
     pub art_busy: Mutex<bool>,
 }
@@ -36,6 +38,7 @@ impl AppState {
             steam_path: Mutex::new(None),
             games: Mutex::new(HashMap::new()),
             running: Mutex::new(Vec::new()),
+            steam_user: Mutex::new(None),
             art_busy: Mutex::new(false),
         }
     }
@@ -56,6 +59,27 @@ impl AppState {
         if let Ok(mut g) = self.games.lock() {
             *g = games.iter().map(|x| (x.key.clone(), x.clone())).collect();
         }
+    }
+
+    pub fn games(&self) -> Vec<Game> {
+        self.games
+            .lock()
+            .map(|g| g.values().cloned().collect())
+            .unwrap_or_default()
+    }
+
+    pub fn set_steam_user(&self, account_id: &str, id64: &str) {
+        if let Ok(mut u) = self.steam_user.lock() {
+            *u = Some((account_id.to_string(), id64.to_string()));
+        }
+    }
+
+    pub fn steam_account(&self) -> Option<String> {
+        self.steam_user.lock().ok()?.as_ref().map(|u| u.0.clone())
+    }
+
+    pub fn steam_id64(&self) -> Option<String> {
+        self.steam_user.lock().ok()?.as_ref().map(|u| u.1.clone())
     }
 
     pub fn game(&self, key: &str) -> Option<Game> {

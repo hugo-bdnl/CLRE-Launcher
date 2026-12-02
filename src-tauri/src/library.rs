@@ -33,6 +33,15 @@ pub fn build(app: &AppHandle) -> Result<Value, String> {
         .and_then(|path| steam::library::load(&path, p["steamId"].as_str()));
     let (mut out, steam_games, steam_error) = match steam_lib {
         Ok(mut lib) => {
+            st.set_steam_user(&lib.user.account_id, &lib.user.id64);
+            let sums = steam::stats::summaries(
+                &lib.steam_path,
+                &lib.user.account_id,
+                lib.games.iter().filter_map(|g| g.appid),
+            );
+            for g in lib.games.iter_mut() {
+                g.ach = g.appid.and_then(|id| sums.get(&id).copied());
+            }
             let games = std::mem::take(&mut lib.games);
             (
                 serde_json::to_value(&lib).map_err(|e| e.to_string())?,
@@ -64,7 +73,7 @@ pub fn build(app: &AppHandle) -> Result<Value, String> {
     if let Some(covers) = p["coverOverrides"].as_object() {
         for g in all.iter_mut() {
             if let Some(c) = covers.get(&g.key).and_then(Value::as_str) {
-                g.art.cover = c.to_string();
+                g.art.cover = steam::art::from_legacy(c);
                 g.cover_custom = true;
             }
         }

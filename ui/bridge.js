@@ -80,6 +80,32 @@
     onSavesChanged: on('saves-changed'),
     onCrosshairGames: on('crosshair-games'),
     onInbox: on('inbox'),
+    // Pages secondaires : historique, fiche Steam, fiche enrichie, gestion des jeux
+    sessions: call('sessions'),
+    journal: call('journal', 'key'),
+    disks: call('disks'),
+    screenshots: call('screenshots', 'key'),
+    screenshotsAll: call('screenshots_all'),
+    openScreenshot: call('open_screenshot', 'file'),
+    news: call('news', 'key'),
+    newsHome: call('news_home'),
+    achievements: call('achievements', 'key'),
+    workshop: call('workshop', 'key'),
+    openMod: (id) => invoke('open_mod', { id: String(id) }),
+    showcase: call('showcase'),
+    storeDetails: call('store_details', 'key'),
+    pcSpecs: call('pc_specs', 'key'),
+    howlong: call('howlong', 'key'),
+    pickExe: call('pick_exe'),
+    pickImage: call('pick_image'),
+    pickFolder: call('pick_folder'),
+    addCustom: call('add_custom', 'game'),
+    removeCustom: call('remove_custom', 'key'),
+    getLaunchOpts: call('get_launch_opts', 'key'),
+    setLaunchOpts: (key, opts) => invoke('set_launch_opts', { key: String(key), opts: opts || {} }),
+    setCover: call('set_cover', 'key'),
+    resetCover: call('reset_cover', 'key'),
+    createShortcut: call('create_shortcut', 'key'),
     // Fonctions retirées (amis, soirées, perfs, magasin, story, statut Discord) : sans effet
     openFriends: () => Promise.resolve(),
     presence: () => {},
@@ -135,10 +161,11 @@
   // Tour automatique de toutes les vues (lancé avec --self-test) : titre affiché et erreurs de chaque vue
   async function selfTest(lib) {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    const g = lib.games.find((x) => x.installed) || lib.games[0];
+    // Un jeu Steam avec des succès débloqués : il remplit tous les onglets
+    const g = lib.games.find((x) => x.store === 'steam' && x.installed && x.ach && x.ach.done) || lib.games.find((x) => x.installed) || lib.games[0];
     const routes = ['home', 'all', 'installed', 'favorites', 'history', 'recap', 'tags', 'storage', 'screenshots', 'downloads', 'showcase', 'journal']
       .map((view) => ({ view }))
-      .concat(g ? ['overview', 'achievements', 'news', 'shots', 'sessions', 'journal'].map((tab) => ({ view: 'game', id: g.key, tab })) : []);
+      .concat(g ? ['overview', 'achievements', 'news', 'shots', 'sessions', 'journal', 'mods'].map((tab) => ({ view: 'game', id: g.key, tab })) : []);
     for (const route of routes) {
       const errors = [];
       const onErr = (e) => errors.push(e.message || String(e.reason && e.reason.message || e.reason));
@@ -152,9 +179,16 @@
       const text = (view && view.innerText.replace(/\s+/g, ' ').trim().slice(0, 90)) || '(vide)';
       report(`test: ${route.view}${route.tab ? '/' + route.tab : ''} → ${errors.length ? 'ERREURS ' + errors.join(' | ') : 'ok'} · ${text}`);
     }
-    // Installation GOG / Epic : statuts et liste des téléchargements
-    for (const name of ['gogStatus', 'epicStatus', 'downloads']) {
-      try { report(`test: ${name} → ok · ${JSON.stringify(await window.launcher[name]())}`); } catch (e) { report(`test: ${name} → ERREUR ${e}`); }
+    // Appels directs : réponse résumée de chaque commande du cœur
+    const calls = [['gogStatus'], ['epicStatus'], ['downloads'], ['sessions'], ['disks'], ['newsHome'], ['screenshotsAll'], ['showcase'], ['journal']];
+    if (g) calls.push(['achievements', g.key], ['news', g.key], ['screenshots', g.key], ['workshop', g.key], ['storeDetails', g.key], ['pcSpecs', g.key], ['howlong', g.key], ['getLaunchOpts', g.key]);
+    for (const [name, arg] of calls) {
+      const t0 = performance.now();
+      try {
+        const r = await window.launcher[name](arg);
+        const sum = Array.isArray(r) ? `${r.length} éléments` : JSON.stringify(r).slice(0, 220);
+        report(`test: ${name} → ok en ${Math.round(performance.now() - t0)} ms · ${sum}`);
+      } catch (e) { report(`test: ${name} → ERREUR ${e}`); }
     }
     report('test: fin');
     // Dernière étape : fermer la fenêtre, pour vérifier que la vue web est bien libérée
